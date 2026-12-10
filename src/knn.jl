@@ -225,6 +225,7 @@ function knn!(idxs::AbstractVector{<:Integer}, dists::AbstractVector, tree::NNTr
     check_input(tree, point)
     check_for_nan_in_points(point)
     check_k(tree, k)
+    Base.require_one_based_indexing(idxs, dists)
     length(idxs) == k || throw(ArgumentError("idxs must be of length k"))
     length(dists) == k || throw(ArgumentError("dists must be of length k"))
     knn_point!(tree, point, sortres, dists, idxs, skip)

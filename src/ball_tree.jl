@@ -221,7 +221,7 @@ function _knn(tree::BallTree,
               ::Union{Nothing, AbstractVector},
               skip::F,
               self_idx::Int=0) where {F}
-    return knn_kernel!(tree, 1, point, best_idxs, best_dists, skip, nothing, self_idx)
+    return knn_kernel!(tree, 1, point, best_idxs, best_dists, skip, false, self_idx)
 end
 
 
@@ -231,7 +231,7 @@ function knn_kernel!(tree::BallTree{V},
                      best_idxs::Union{Integer, AbstractVector{<:Integer}},
                      best_dists::Union{Number, AbstractVector},
                      skip::F,
-                     dedup::MaybeBitSet,
+                     dedup::Bool,
                      self_idx::Int=0) where {V, F}
     if isleaf(tree.tree_data.n_internal_nodes, index)
         return add_points_knn!(best_dists, best_idxs, tree, index, point, true, skip, dedup, self_idx)
@@ -240,14 +240,22 @@ function knn_kernel!(tree::BallTree{V},
     left_sphere = tree.hyper_spheres[getleft(index)]
     right_sphere = tree.hyper_spheres[getright(index)]
 
-    left_dist = distance_to_sphere(tree.metric, point, left_sphere)
-    right_dist = distance_to_sphere(tree.metric, point, right_sphere)
+    left_center_dist = evaluate(tree.metric, point, left_sphere.center)
+    right_center_dist = evaluate(tree.metric, point, right_sphere.center)
+    left_dist = distance_to_sphere(left_center_dist, left_sphere)
+    right_dist = distance_to_sphere(right_center_dist, right_sphere)
 
     best_dist_1 = first(best_dists)
     # Written as `!(a > b)` instead of `a <= b` so that a NaN bound (e.g. from
     # a sphere whose center overflowed) never prunes a subtree.
     if !(left_dist > best_dist_1) || !(right_dist > best_dist_1)
-        if left_dist < right_dist
+        # Search the closer sphere first. The spheres of the two children
+        # overlap, and a point inside both is at distance zero from either. The
+        # sphere whose center is closer is then the one more likely to hold the
+        # nearest neighbors, which lets more of the other one be pruned.
+        left_first = left_dist < right_dist ||
+            (left_dist == right_dist && left_center_dist < right_center_dist)
+        if left_first
             best_idxs, best_dists = knn_kernel!(tree, getleft(index), point, best_idxs, best_dists, skip, dedup, self_idx)
             best_dist_1 = first(best_dists)
             if !(right_dist > best_dist_1)

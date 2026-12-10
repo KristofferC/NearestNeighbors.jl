@@ -205,7 +205,7 @@ function _knn(tree::KDTree,
               skip::F,
               self_idx::Int=0) where {F}
     init_min = get_min_distance_no_end(tree.metric, tree.hyper_rec, point)
-    best_idxs, best_dists = knn_kernel!(tree, 1, point, best_idxs, best_dists, init_min, tree.hyper_rec, skip, nothing, self_idx)
+    best_idxs, best_dists = knn_kernel!(tree, point, best_idxs, best_dists, init_min, skip, false, self_idx)
     best_dists isa Number && return best_idxs, eval_end(tree.metric, best_dists)
     @simd for i in eachindex(best_dists)
         @inbounds best_dists_final[i] = eval_end(tree.metric, best_dists[i])
@@ -213,15 +213,30 @@ function _knn(tree::KDTree,
     return best_idxs, best_dists_final
 end
 
+# Search the whole tree, `init_min` being the distance from `point` to the
+# bounding box of the tree.
+@inline function knn_kernel!(tree::KDTree, point::AbstractVector,
+                             best_idxs::Union{Integer, AbstractVector{<:Integer}},
+                             best_dists::Union{Number, AbstractVector},
+                             init_min, skip::F, dedup::Bool, self_idx::Int) where {F}
+    side_dists = get_min_distance_contributions(tree.metric, tree.hyper_rec, point)
+    return knn_kernel!(tree, 1, point, best_idxs, best_dists, init_min, side_dists, skip, dedup, self_idx)
+end
+
+# `min_dist` is the smallest possible distance from `point` to the region of
+# the node `index` and `side_dists` what each dimension contributes to it. A
+# child region differs from that of its parent only along the split dimension,
+# which makes that all that is needed to update `min_dist` on the way down,
+# without keeping track of the region itself.
 function knn_kernel!(tree::KDTree{V},
                         index::Int,
                         point::AbstractVector,
                         best_idxs::Union{Integer, AbstractVector{<:Integer}},
                         best_dists::Union{Number, AbstractVector},
                         min_dist,
-                        hyper_rec::HyperRectangle,
+                        side_dists::SVector,
                         skip::F,
-                        dedup::MaybeBitSet,
+                        dedup::Bool,
                         self_idx::Int=0) where {V, F}
     # At a leaf node. Go through all points in node and add those in range
     if isleaf(tree.tree_data.n_internal_nodes, index)
@@ -229,38 +244,32 @@ function knn_kernel!(tree::KDTree{V},
     end
 
     split_dim = Int(tree.split_dims[index]) # Int: setindex on SVector requires Int on older StaticArrays
-    p_dim = point[split_dim]
-    split_val = tree.split_vals[index]
-    split_diff = p_dim - split_val
-    M = tree.metric
-    left_region, right_region = split_hyperrectangle(hyper_rec, split_dim, split_val)
-    left_idx = getleft(index)
-    right_idx = getright(index)
+    split_diff = point[split_dim] - tree.split_vals[index]
     # Point is to the right of the split value
     if split_diff > zero(split_diff)
-        close = right_idx
-        far = left_idx
-        hyper_rec_far = left_region
-        hyper_rec_close = right_region
+        close = getright(index)
+        far = getleft(index)
     else
-        close = left_idx
-        far = right_idx
-        hyper_rec_far = right_region
-        hyper_rec_close = left_region
+        close = getleft(index)
+        far = getright(index)
     end
-    # Always call closer sub tree
-    best_idxs, best_dists = knn_kernel!(tree, close, point, best_idxs, best_dists, min_dist, hyper_rec_close, skip, dedup, self_idx)
+    # Always call closer sub tree, its region is as close to the point as this one
+    best_idxs, best_dists = knn_kernel!(tree, close, point, best_idxs, best_dists, min_dist, side_dists, skip, dedup, self_idx)
 
+    # The far region starts at the split plane
+    M = tree.metric
+    split_diff_pow = eval_pow(M, split_diff)
     if M isa Chebyshev
-        new_min = get_min_distance_no_end(M, hyper_rec_far, point)
+        new_min = max(min_dist, split_diff_pow)
     else
-        new_min = update_new_min(M, min_dist, hyper_rec, p_dim, split_dim, split_val)
+        new_min = min_dist + eval_diff(M, split_diff_pow, side_dists[split_dim], split_dim)
     end
 
     best_dist_1 = first(best_dists)
     # Written as `!(a >= b)` instead of `a < b` so that a NaN bound never prunes
     if !(new_min >= best_dist_1)
-        best_idxs, best_dists = knn_kernel!(tree, far, point, best_idxs, best_dists, new_min, hyper_rec_far, skip, dedup, self_idx)
+        side_dists_far = setindex(side_dists, split_diff_pow, split_dim)
+        best_idxs, best_dists = knn_kernel!(tree, far, point, best_idxs, best_dists, new_min, side_dists_far, skip, dedup, self_idx)
     end
     return best_idxs, best_dists
 end

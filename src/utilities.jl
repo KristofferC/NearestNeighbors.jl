@@ -102,18 +102,24 @@ end
                          len::Integer=length(xs))
     i = offset
     @inbounds while (l = getleft(i)) <= len
-        r = getright(i)
-        j = ifelse(r > len || (xs[l] > xs[r]), l, r)
-        if xs[j] > dist
-            xs[i] = xs[j]
+        # Without a right child, compare the left child with itself instead of
+        # branching on that case.
+        r = min(getright(i), len)
+        xl = xs[l]
+        xr = xs[r]
+        right_larger = xr > xl
+        j = ifelse(right_larger, r, l)
+        xj = ifelse(right_larger, xr, xl)
+        if xj > dist
+            xs[i] = xj
             xis[i] = xis[j]
             i = j
         else
             break
         end
     end
-    xs[i] = dist
-    xis[i] = index
+    @inbounds xs[i] = dist
+    @inbounds xis[i] = index
     return
 end
 

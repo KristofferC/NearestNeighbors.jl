@@ -97,8 +97,9 @@ max_distance(metric::Metric, data, indices, range, center) =
 max_distance(metric::MinkowskiMetric, data, indices, range, center) =
     eval_end(metric, maximum(evaluate_maybe_end(metric, data[indices[i]], center, false) for i in range))
 
-function distance_to_sphere(metric::Metric, point, sphere::HyperSphere)
-    dist = evaluate(metric, point, sphere.center) - sphere.r
+# Smallest possible distance to a point inside `sphere`, given the distance to its center
+@inline function distance_to_sphere(center_dist, sphere::HyperSphere)
+    dist = center_dist - sphere.r
     return max(zero(eltype(dist)), dist)
 end
 

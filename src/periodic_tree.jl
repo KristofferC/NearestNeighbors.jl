@@ -145,11 +145,6 @@ get_tree(tree::PeriodicTree) = tree.tree
     end)
 end
 
-@inline function periodic_lower_bound(tree::NNTree, metric_value)
-    tree isa KDTree ? metric_value : eval_end(tree.metric, metric_value)
-end
-
-
 function Base.show(io::IO, tree::PeriodicTree{V}) where {V}
     println(io, "Periodic Tree: $(typeof(tree.tree))")
 
@@ -191,48 +186,48 @@ function _knn(tree::PeriodicTree{V,M},
     skip::F,
     self_idx::Int=0) where {V, M, F}
 
-    dedup_state = BitSet()
+    inner_tree = tree.tree
+    metric = inner_tree.metric
     # Search all periodic mirror boxes
     # Each combo represents a different "image" of the periodic box
     # e.g., (0,0) = original, (1,0) = shifted right by box_width, (-1,1) = shifted left and up
     canonical_point = canonicalize_point(tree, point)
-    for combo in tree.combos
+    for (i, combo) in enumerate(tree.combos)
         # Create the shift vector: multiply box dimensions by the combo coefficients
         shift_vector = tree.box_widths .* combo
         # Create a "mirror image" of the query point in this periodic box
         point_shifted = canonical_point + shift_vector
-
-        # Calculate minimum distance from shifted point to the original bounding box
-        min_dist_to_canonical = get_min_distance_no_end(tree.tree.metric, tree.bbox, point_shifted)
+        # A point of the tree is only come across once per image
+        dedup = i > 1
 
         # Optimization: Skip mirror boxes that can't improve current results.
-        # Compare distances in the same metric domain as the underlying tree.
-        # If minimum possible distance is >= current k-th nearest distance, skip this mirror box
-        lower_bound = periodic_lower_bound(tree.tree, min_dist_to_canonical)
-        best_dist_1 = first(best_dists)
-        if lower_bound >= best_dist_1
-            continue
-        end
-
-        # Search the underlying tree with the shifted query point
-        if tree.tree isa KDTree
-            best_idxs, best_dists = knn_kernel!(tree.tree, 1, point_shifted, best_idxs, best_dists, min_dist_to_canonical, tree.tree.hyper_rec, skip, dedup_state, self_idx)
-        elseif tree.tree isa BallTree
-            best_idxs, best_dists = knn_kernel!(tree.tree, 1, point_shifted, best_idxs, best_dists, skip, dedup_state, self_idx)
+        # If the smallest possible distance from the shifted point to any point
+        # of the tree is >= current k-th nearest distance, skip this mirror box.
+        # Distances are compared in the same metric domain as the underlying tree.
+        if inner_tree isa KDTree
+            min_dist = get_min_distance_no_end(metric, inner_tree.hyper_rec, point_shifted)
+            min_dist >= first(best_dists) && continue
+            best_idxs, best_dists = knn_kernel!(inner_tree, point_shifted, best_idxs, best_dists, min_dist, skip, dedup, self_idx)
         else
-            @assert tree.tree isa BruteTree
-            best_idxs, best_dists = knn_kernel!(tree.tree, point_shifted, best_idxs, best_dists, skip, dedup_state, self_idx)
+            min_dist = eval_end(metric, get_min_distance_no_end(metric, tree.bbox, point_shifted))
+            min_dist >= first(best_dists) && continue
+            if inner_tree isa BallTree
+                best_idxs, best_dists = knn_kernel!(inner_tree, 1, point_shifted, best_idxs, best_dists, skip, dedup, self_idx)
+            else
+                @assert inner_tree isa BruteTree
+                best_idxs, best_dists = knn_kernel!(inner_tree, point_shifted, best_idxs, best_dists, skip, dedup, self_idx)
+            end
         end
     end
 
     # For KDTree, we need to finalize the distance calculations
     # This is because KDTree uses squared distances internally for efficiency
-    if tree.tree isa KDTree
+    if inner_tree isa KDTree
         if best_dists isa Number
-            best_dists = eval_end(tree.tree.metric, best_dists)
+            best_dists = eval_end(metric, best_dists)
         else
             @simd for i in eachindex(best_dists)
-                @inbounds best_dists_final[i] = eval_end(tree.tree.metric, best_dists[i])
+                @inbounds best_dists_final[i] = eval_end(metric, best_dists[i])
             end
             return best_idxs, best_dists_final
         end
