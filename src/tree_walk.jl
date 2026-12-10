@@ -206,10 +206,14 @@ function AbstractTrees.printnode(io::IO, node::TreeNode)
 end
 
 function Base.show(io::IO, node::TreeNode)
-    tree = _nodetree(node)
+    # Showing a node must not throw, so read the tree without the validity
+    # check of `_nodetree` and report a consumed tree instead.
+    tree = getfield(node, :tree)
     tree_type = tree isa BallTree ? "BallTree" : tree isa KDTree ? "KDTree" : "Unknown"
     print(io, "TreeNode{", tree_type, "}(")
-    if _isleaf(node)
+    if hasfield(typeof(tree), :valid) && !tree.valid[]
+        print(io, "invalid: storage was taken over by ", nameof(typeof(tree)), "!")
+    elseif isleaf(tree.tree_data.n_internal_nodes, _treeindex(node))
         n_points = length(get_leaf_range(tree.tree_data, _treeindex(node)))
         print(io, "leaf, ", n_points, " points")
     else

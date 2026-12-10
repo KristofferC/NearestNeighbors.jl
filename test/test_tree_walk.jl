@@ -258,6 +258,12 @@ end
         @test_throws ArgumentError leaf_point_indices(leaf)
         @test_throws ArgumentError points[1]
         @test_throws ArgumentError iterate(points)
+        # Displaying stale nodes must not throw
+        for node in (root, leaf)
+            @test occursin("invalid", sprint(show, node))
+            @test occursin("invalid", sprint(show, MIME"text/plain"(), [node]))
+        end
+        @test occursin("leaf, 1 points", sprint(show, first(leaves(replacement))))
         @test collect(leafpoints(first(leaves(replacement)))) == [SVector(42.0)]
     end
 end
