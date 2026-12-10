@@ -137,6 +137,10 @@ function _knn_point!(tree::NNTree{V}, point::AbstractVector{T}, sortres, dist_fi
                 dist_final[j] = dist_final[t]
             end
         end
+        # Check both buffers before shrinking either, so that a fixed-size
+        # buffer cannot leave them with different lengths.
+        applicable(resize!, idx, j) && applicable(resize!, dist_final, j) ||
+            throw_not_resizable(j, length(idx))
         resize!(idx, j)
         resize!(dist_final, j)
     end
@@ -147,6 +151,9 @@ function _knn_point!(tree::NNTree{V}, point::AbstractVector{T}, sortres, dist_fi
     end
     return
 end
+
+@noinline throw_not_resizable(n_found, k) = throw(ArgumentError(
+    "found only $n_found of the $k requested neighbors; `idxs` and `dists` must support `resize!` to hold a partial result"))
 
 """
     knn!(idxs, dists, tree, point, k [, skip=always_false])

@@ -131,6 +131,14 @@ end
             @test result[1] === idxbuf
             @test result[2] === distbuf
             @test result == (idx, dist)
+            # Fixed-size buffers cannot hold a partial result; both keep their length
+            for (ib, db) in ((zeros(Int, 3), view(zeros(3), :)), (view(zeros(Int, 3), :), zeros(3)))
+                @test_throws ArgumentError knn!(ib, db, tree, [0.0], 3, sortres, skip)
+                @test length(ib) == length(db) == 3
+            end
+            for (ib, db) in ((zeros(Int, 2), view(zeros(2), :)), (view(zeros(Int, 2), :), zeros(2)))
+                @test sort(knn!(ib, db, tree, [0.0], 2, sortres, skip)[2]) == [0.3, 0.8]
+            end
         end
         for queries in (reshape([0.0], 1, :), [[0.0]])
             @test knn(tree, queries, 3, true) == ([[2, 1]], [[0.3, 0.8]])
