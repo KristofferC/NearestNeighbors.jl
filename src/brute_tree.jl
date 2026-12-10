@@ -107,8 +107,8 @@ function inrange_kernel!(tree::BruteTree,
                          point::AbstractVector,
                          r::Number,
                          idx_in_ball::Union{Nothing, Vector{<:Integer}},
-                         skip::Function,
-                         dedup::MaybeBitSet)
+                         skip::F,
+                         dedup::MaybeBitSet) where {F}
     count = 0
     has_set = dedup !== nothing
     for i in 1:length(tree.data)

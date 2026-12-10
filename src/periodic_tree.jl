@@ -235,13 +235,41 @@ function _knn(tree::PeriodicTree{V,M},
     return best_idxs, best_dists
 end
 
+# Whether a point of the tree can be within `radius` of more than one periodic
+# image of a query point, in which case a range search has to keep track of the
+# points it has found.
+#
+# Two images are at least one box width apart along some periodic dimension, so
+# for the norm induced metrics their distance is at least that of the closest
+# pair of images along a single dimension. By the triangle inequality a point
+# can only be within `radius` of both if that distance is at most twice the
+# radius (the margin makes up for rounding in the distance computations).
+function periodic_images_overlap(tree::PeriodicTree, radius::Number)
+    metric = tree.tree.metric
+    metric isa MinkowskiMetric || return true
+    # Not a norm, the triangle inequality does not hold
+    metric isa Union{Minkowski, WeightedMinkowski} && metric.p < 1 && return true
+    widths = tree.box_widths
+    origin = zero(widths)
+    for dim in eachindex(widths)
+        iszero(widths[dim]) && continue # not periodic
+        image_dist = evaluate(metric, setindex(origin, widths[dim], dim), origin)
+        if !(2 * radius < 0.99 * image_dist)
+            return true
+        end
+    end
+    return false
+end
+
 function _inrange(tree::PeriodicTree{V},
     point::AbstractVector,
     radius::Number,
     idx_in_ball::Union{Nothing, Vector{<:Integer}},
     skip::F) where {V, F}
 
-    dedup_state = BitSet()
+    inner_tree = tree.tree
+    metric = inner_tree.metric
+    dedup_state = periodic_images_overlap(tree, radius) ? BitSet() : nothing
     total = 0
     # Search all periodic mirror boxes for points within the given radius
     canonical_point = canonicalize_point(tree, point)
@@ -251,30 +279,30 @@ function _inrange(tree::PeriodicTree{V},
         # Create a "mirror image" of the query point
         point_shifted = canonical_point + shift_vector
 
+        if inner_tree isa KDTree
+            # Skips the mirror box if it is too far away from the points in the tree
+            total += _inrange(inner_tree, point_shifted, radius, idx_in_ball, skip, dedup_state)
+            continue
+        end
+
         # Performance optimization: skip mirror boxes that are too far away
         # If the closest possible point in the original box is farther than radius,
         # then no points in this mirror box can be within radius
-        min_dist_to_bbox = get_min_distance_no_end(tree.tree.metric, tree.bbox, point_shifted)
-        if eval_end(tree.tree.metric, min_dist_to_bbox) > radius
+        min_dist_to_bbox = get_min_distance_no_end(metric, tree.bbox, point_shifted)
+        if eval_end(metric, min_dist_to_bbox) > radius
             continue
         end
 
         # Search the underlying tree with the shifted query point
-        if tree.tree isa KDTree
-            # KDTree requires additional distance computation parameters
-            max_dist_contribs = get_max_distance_contributions(tree.tree.metric, tree.bbox, point_shifted)
-            max_dist = tree.tree.metric isa Chebyshev ? maximum(max_dist_contribs) : sum(max_dist_contribs)
-            total += inrange_kernel!(tree.tree, 1, point_shifted, eval_pow(tree.tree.metric, radius), idx_in_ball,
-                          tree.tree.hyper_rec, min_dist_to_bbox, max_dist_contribs, max_dist, skip, dedup_state)
-        elseif tree.tree isa BallTree
+        if inner_tree isa BallTree
             # BallTree uses a hypersphere for range queries
             T = promote_type(eltype(V), eltype(point_shifted), typeof(radius))
             ball = HyperSphere(SVector{length(V), T}(point_shifted), convert(T, radius))
-            total += inrange_kernel!(tree.tree, 1, point_shifted, ball, idx_in_ball, skip, dedup_state)
+            total += inrange_kernel!(inner_tree, 1, point_shifted, ball, idx_in_ball, skip, dedup_state)
         else
-            @assert tree.tree isa BruteTree
+            @assert inner_tree isa BruteTree
             # BruteTree has the simplest interface
-            total += inrange_kernel!(tree.tree, point_shifted, radius, idx_in_ball, skip, dedup_state)
+            total += inrange_kernel!(inner_tree, point_shifted, radius, idx_in_ball, skip, dedup_state)
         end
     end
 

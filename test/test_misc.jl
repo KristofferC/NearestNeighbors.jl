@@ -103,6 +103,27 @@ end
     @test_throws ErrorException select_keys!([1.0, 2.0], [1, 2], 3, 1, 2)
 end
 
+@testset "bounding regions enclose their points" begin
+    subtree_range = NearestNeighbors.subtree_range
+    for dim in (1, 2, 5), n in (1, 7, 100, 333), leafsize in (1, 3, 10), reorder in (false, true)
+        data = rand(dim, n)
+        n > 3 && (data[:, 2] = data[:, 3]) # duplicate point
+        points = [SVector{dim}(data[:, i]) for i in 1:n]
+        for metric in (Euclidean(), Chebyshev(), Cityblock(), Minkowski(3.5), Hamming())
+            tree = BallTree(data, metric; leafsize, reorder)
+            td = tree.tree_data
+            for index in 1:td.last_full_node
+                sphere = tree.hyper_spheres[index]
+                @test all(z -> metric(points[tree.indices[z]], sphere.center) <= sphere.r,
+                          subtree_range(td, index))
+            end
+        end
+        tree = KDTree(data; leafsize, reorder)
+        @test tree.hyper_rec.mins == vec(minimum(data, dims=2))
+        @test tree.hyper_rec.maxes == vec(maximum(data, dims=2))
+    end
+end
+
 @testset "points far from the origin" begin
     # The distances between the points are close to the resolution of their
     # coordinates. Bounding regions must still enclose their points (the

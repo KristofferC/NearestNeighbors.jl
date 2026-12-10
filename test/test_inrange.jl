@@ -85,6 +85,42 @@ using Distances: Euclidean
     end
 end
 
+@testset "skip and batched queries" begin
+    data = rand(3, 500)
+    data[:, 10:14] .= data[:, 9] # duplicate points
+    queries = rand(3, 20)
+    query_vecs = [SVector{3}(queries[:, i]) for i in 1:20]
+    skip = i -> i % 3 == 0
+    # Leaves larger than 64 points take a separate code path
+    for TreeType in trees_with_brute, leafsize in (1, 10, 64, 65, 200), reorder in (false, true)
+        tree = TreeType(data; leafsize, reorder)
+        brute = BruteTree(data)
+        for radius in (0.0, 0.1, 0.3, 0.7, 2.0)
+            expected = [inrange(brute, queries[:, i], radius, true) for i in 1:20]
+            @test inrange(tree, queries, radius, true) == expected
+            @test inrange(tree, query_vecs, radius, true) == expected
+            @test sort!.(inrange(tree, queries, radius)) == expected
+            @test inrangecount(tree, queries, radius) == length.(expected)
+            # `skip` is supported for all kinds of query points
+            expected_skip = [filter(!skip, x) for x in expected]
+            @test inrange(tree, queries, radius, true, skip) == expected_skip
+            @test inrange(tree, query_vecs, radius, true, skip) == expected_skip
+            @test [inrange(tree, q, radius, true, skip) for q in query_vecs] == expected_skip
+            @test inrangecount(tree, queries, radius, skip) == length.(expected_skip)
+            @test all(isempty, inrange(tree, queries, radius, false, Returns(true)))
+            # Results are appended in the element type of the given vector
+            idxs = inrange!(Int32[], tree, query_vecs[1], radius, true, skip)
+            @test idxs isa Vector{Int32} && idxs == expected_skip[1]
+        end
+    end
+    # The results of a batched query do not share memory
+    tree = KDTree(data)
+    idxs = inrange(tree, queries, 0.5)
+    push!(idxs[1], -1)
+    @test all(>(0), idxs[2])
+    @test inrange(tree, zeros(3, 0), 0.5) == Vector{Int}[]
+end
+
 @testset "view" begin
     points = rand(SVector{3, Float64}, 100)
     kdtree = KDTree(points)

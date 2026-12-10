@@ -190,11 +190,15 @@ end
 # This will probably prevent SIMD and other optimizations so some care is needed
 # to evaluate if it is worth it.
 @inline function add_points_inrange!(idx_in_ball::Union{Nothing, AbstractVector{<:Integer}}, tree::NNTree,
-                                     index::Int, point::AbstractVector, r::Number, skip::Function,
-                                     dedup::MaybeBitSet)
+                                     index::Int, point::AbstractVector, r::Number, skip::F,
+                                     dedup::MaybeBitSet) where {F}
+    leaf_range = get_leaf_range(tree.tree_data, index)
+    if idx_in_ball !== nothing && dedup === nothing && length(leaf_range) <= 64
+        return add_points_inrange_branchless!(idx_in_ball, tree, leaf_range, point, r, skip)
+    end
     count = 0
     has_set = dedup !== nothing
-    for z in get_leaf_range(tree.tree_data, index)
+    for z in leaf_range
         if skip(tree.indices[z])
             continue
         end
@@ -211,6 +215,37 @@ end
     return count
 end
 
+# Whether a point is in range is close to a coin flip in the leaves at the
+# boundary of the search region, which makes a branch on it expensive, while in
+# the other leaves that are visited usually no point at all is in range.
+# Handle both well by first recording the outcome of the range checks in a
+# bitmask, which needs no branch per point. If any point is in range, a second
+# pass stores every index but only advances the write position past those in
+# range, again without branching.
+@inline function add_points_inrange_branchless!(idx_in_ball::AbstractVector{<:Integer}, tree::NNTree,
+                                                leaf_range::UnitRange{Int}, point::AbstractVector,
+                                                r::Number, skip::F) where {F}
+    mask = zero(UInt64)
+    bit = one(UInt64)
+    for z in leaf_range
+        idx = tree.reordered ? z : tree.indices[z]
+        in_range = !skip(tree.indices[z]) && check_in_range(tree.metric, tree.data[idx], point, r)
+        mask |= ifelse(in_range, bit, zero(UInt64))
+        bit <<= 1
+    end
+    mask == 0 && return 0
+    count = count_ones(mask)
+    n = length(idx_in_ball)
+    resize!(idx_in_ball, n + length(leaf_range))
+    for z in leaf_range
+        @inbounds idx_in_ball[n + 1] = tree.reordered ? z : tree.indices[z]
+        n += (mask & 1) % Int
+        mask >>= 1
+    end
+    resize!(idx_in_ball, n)
+    return count
+end
+
 function check_in_range(metric::Metric, x1, x2, r)
     evaluate(metric, x1, x2) <= r
 end
@@ -222,30 +257,28 @@ end
 
 # Add all points in this subtree since we have determined
 # they are all within the desired range
-function addall(tree::NNTree, index::Int, idx_in_ball::Union{Nothing, Vector{<:Integer}}, skip::Function,
-                dedup::MaybeBitSet)
-    tree_data = tree.tree_data
-    if idx_in_ball === nothing && skip === Returns(false) && dedup === nothing
-        return subtree_npoints(tree_data, index)
-    end
-    if isleaf(tree_data.n_internal_nodes, index)
-        count = 0
-        has_set = dedup !== nothing
-        for z in get_leaf_range(tree_data, index)
-            if skip(tree.indices[z])
-                continue
-            end
-            idx = tree.reordered ? z : tree.indices[z]
-            if has_set && idx in dedup
-                continue
-            end
-            has_set && push!(dedup, idx)
-            count += 1
-            idx_in_ball !== nothing && push!(idx_in_ball, idx)
+function addall(tree::NNTree, index::Int, idx_in_ball::Union{Nothing, Vector{<:Integer}}, skip::F,
+                dedup::MaybeBitSet) where {F}
+    range = subtree_range(tree.tree_data, index)
+    if skip === Returns(false) && dedup === nothing
+        if idx_in_ball !== nothing
+            append!(idx_in_ball, tree.reordered ? range : view(tree.indices, range))
         end
-        return count
-    else
-        return addall(tree, getleft(index), idx_in_ball, skip, dedup) +
-               addall(tree, getright(index), idx_in_ball, skip, dedup)
+        return length(range)
     end
+    count = 0
+    has_set = dedup !== nothing
+    for z in range
+        if skip(tree.indices[z])
+            continue
+        end
+        idx = tree.reordered ? z : tree.indices[z]
+        if has_set && idx in dedup
+            continue
+        end
+        has_set && push!(dedup, idx)
+        count += 1
+        idx_in_ball !== nothing && push!(idx_in_ball, idx)
+    end
+    return count
 end

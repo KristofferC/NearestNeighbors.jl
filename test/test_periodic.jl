@@ -374,6 +374,43 @@ end
     @test inrangecount(pbrutetree, [0.2], big_radius) == inrangecount(btree, [0.2], big_radius)
 end
 
+@testset "Deduplication is skipped only when images cannot overlap" begin
+    overlap = NearestNeighbors.periodic_images_overlap
+    tree = PeriodicTree(KDTree([0.0 0.3; 0.0 0.9]), [0.0, 0.0], [1.0, 4.0])
+    @test !overlap(tree, 0.2)
+    @test !overlap(tree, 0.49)
+    @test overlap(tree, 0.5)
+    @test overlap(tree, 3.0)
+    # Only the periodic dimensions matter
+    mixed = PeriodicTree(KDTree([0.0 0.3; 0.0 0.9]), [0.0, 0.0], [Inf, 4.0])
+    @test !overlap(mixed, 1.9)
+    @test overlap(mixed, 2.0)
+    @test !overlap(PeriodicTree(KDTree([0.0 0.3; 0.0 0.9]), [0.0, 0.0], [Inf, Inf]), 100.0)
+    # Weights scale the distance between the images
+    weighted = PeriodicTree(KDTree([0.0 0.3; 0.0 0.9], WeightedEuclidean([0.25, 1.0])), [0.0, 0.0], [1.0, 4.0])
+    @test !overlap(weighted, 0.2)
+    @test overlap(weighted, 0.3)
+    # The triangle inequality does not hold for p < 1
+    @test overlap(PeriodicTree(KDTree([0.0 0.3; 0.0 0.9], Minkowski(0.5)), [0.0, 0.0], [1.0, 4.0]), 0.2)
+    @test !overlap(PeriodicTree(KDTree([0.0 0.3; 0.0 0.9], Minkowski(3.5)), [0.0, 0.0], [1.0, 4.0]), 0.2)
+    # No such bound is known for other metrics
+    @test overlap(PeriodicTree(BruteTree([0.0 0.3; 0.0 0.9], Hamming()), [0.0, 0.0], [1.0, 4.0]), 0.0)
+
+    # A point exactly in between two images of the query is reported once
+    for Tree in (KDTree, BallTree, BruteTree), reorder in (false, true), leafsize in (1, 10)
+        data = [0.0 0.25 0.5 0.75]
+        tree = PeriodicTree(Tree(data; reorder, leafsize), [0.0], [1.0])
+        for radius in (0.24, 0.25, 0.49, 0.5, 0.51, 0.75, 1.0, 2.5), q in 0.0:0.125:1.0
+            dists = [min(abs(x - q), 1 - abs(x - q)) for x in vec(data)]
+            expected = findall(<=(radius), dists)
+            @test inrange(tree, [q], radius, true) == expected
+            @test inrangecount(tree, [q], radius) == length(expected)
+            @test inrange(tree, [q], radius, true, iseven) == filter(!iseven, expected)
+            @test inrangecount(tree, [q], radius, iseven) == count(!iseven, expected)
+        end
+    end
+end
+
 # Test data validation
 @testset "Data validation" begin
     # Test that data outside bounds is rejected
