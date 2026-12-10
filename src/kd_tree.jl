@@ -253,7 +253,8 @@ function knn_kernel!(tree::KDTree{V},
     end
 
     best_dist_1 = first(best_dists)
-    if new_min < best_dist_1
+    # Written as `!(a >= b)` instead of `a < b` so that a NaN bound never prunes
+    if !(new_min >= best_dist_1)
         best_idxs, best_dists = knn_kernel!(tree, far, point, best_idxs, best_dists, new_min, hyper_rec_far, skip, dedup, self_idx)
     end
     return best_idxs, best_dists

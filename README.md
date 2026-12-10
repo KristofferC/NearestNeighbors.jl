@@ -89,7 +89,7 @@ allknn(tree, k [, skip=Returns(false)]) -> idxs, dists
 * `point[s]`: A vector or matrix of points to find the `k` nearest neighbors for. A vector of numbers represents a single point; a matrix means the `k` nearest neighbors for each point (column) will be computed. `points` can also be a vector of vectors.
 * `k`: Maximum number of nearest neighbors to find.
 * `skip` (optional): A predicate function to skip certain points, e.g., points already visited.
-* Only neighbors at a finite distance that were not skipped are returned. If fewer than `k` exist, the results are shorter than `k` (`knn!` resizes `idxs` and `dists`).
+* Skipped points and points whose distance to the query is `NaN` are never returned (infinite distances are allowed). If fewer than `k` eligible points exist, the results are shorter than `k` (`knn!` resizes `idxs` and `dists`).
 * `allknn`: Finds the `k` nearest neighbors for every point stored in the tree itself, automatically excluding the point being queried.
 
 For the single closest neighbor, you can use `nn`:
@@ -99,7 +99,7 @@ nn(tree, point[s] [, skip=Returns(false)]) -> idx, dist
 allnn(tree [, skip=Returns(false)]) -> idxs, dists
 ```
 
-These throw an `ArgumentError` if a query has no neighbor at a finite distance that was not skipped.
+These throw an `ArgumentError` if a query has no eligible neighbor.
 
 Examples:
 

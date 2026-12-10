@@ -173,6 +173,16 @@ function Base.show(io::IO, tree::PeriodicTree{V}) where {V}
     print(io,   "  Reordered: ", tree.tree.reordered)
 end
 
+# A point is at infinite distance if any of its periodic images is
+function has_infinite_distance(tree::PeriodicTree, x, point)
+    canonical_point = canonicalize_point(tree, point)
+    for combo in tree.combos
+        point_shifted = canonical_point + tree.box_widths .* combo
+        isinf(evaluate_maybe_end(tree.tree.metric, x, point_shifted, false)) && return true
+    end
+    return false
+end
+
 function _knn(tree::PeriodicTree{V,M},
     point::AbstractVector,
     best_idxs::Union{Integer, AbstractVector{<:Integer}},

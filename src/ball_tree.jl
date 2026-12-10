@@ -235,17 +235,19 @@ function knn_kernel!(tree::BallTree{V},
     right_dist = distance_to_sphere(tree.metric, point, right_sphere)
 
     best_dist_1 = first(best_dists)
-    if left_dist <= best_dist_1 || right_dist <= best_dist_1
+    # Written as `!(a > b)` instead of `a <= b` so that a NaN bound (e.g. from
+    # a sphere whose center overflowed) never prunes a subtree.
+    if !(left_dist > best_dist_1) || !(right_dist > best_dist_1)
         if left_dist < right_dist
             best_idxs, best_dists = knn_kernel!(tree, getleft(index), point, best_idxs, best_dists, skip, dedup, self_idx)
             best_dist_1 = first(best_dists)
-            if right_dist <= best_dist_1
+            if !(right_dist > best_dist_1)
                 best_idxs, best_dists = knn_kernel!(tree, getright(index), point, best_idxs, best_dists, skip, dedup, self_idx)
             end
         else
             best_idxs, best_dists = knn_kernel!(tree, getright(index), point, best_idxs, best_dists, skip, dedup, self_idx)
             best_dist_1 = first(best_dists)
-            if left_dist <= best_dist_1
+            if !(left_dist > best_dist_1)
                 best_idxs, best_dists = knn_kernel!(tree, getleft(index), point, best_idxs, best_dists, skip, dedup, self_idx)
             end
         end
