@@ -200,9 +200,13 @@ function build_BallTree(index::Int,
                       tree_data, reorder, parallel)
     end
 
-    # Finally create bounding hyper sphere from the two children's hyper spheres
-    hyper_spheres[index] = create_bsphere(metric, hyper_spheres[getleft(index)],
-                                          hyper_spheres[getright(index)])
+    # Finally create the bounding hyper sphere from the points of the node.
+    # The smallest sphere around the spheres of the two children would be
+    # cheaper to compute, but it is considerably larger, which makes the
+    # searches prune less. It is also not robust: rounding in its center can
+    # leave points outside of it by more than its radius when the points are
+    # far away from the origin compared to the distances between them.
+    hyper_spheres[index] = create_bsphere(data, metric, indices, range)
 end
 
 function _knn(tree::BallTree,

@@ -80,6 +80,30 @@ end
     end
 end
 
+@testset "points far from the origin" begin
+    # The distances between the points are close to the resolution of their
+    # coordinates. Bounding regions must still enclose their points (the
+    # spheres of a BallTree used to lose points to rounding in their centers).
+    for T in (Float32, Float64), dim in (1, 2, 3), leafsize in (1, 3, 10), reorder in (false, true)
+        offset = T === Float32 ? T(4000) : T(2)^40
+        resolution = eps(offset)
+        data = rand(T, dim, 500) .* (200 * resolution) .+ offset
+        queries = rand(T, dim, 50) .* (200 * resolution) .+ offset
+        brute = BruteTree(data)
+        for Tree in (KDTree, BallTree)
+            tree = Tree(data; leafsize, reorder)
+            # The squared distances are whole multiples of the squared
+            # resolution, which these radii stay clear of
+            for radius in (6.5, 25.5, 100.5) .* resolution
+                @test inrange(tree, queries, radius, true) == inrange(brute, queries, radius, true)
+                @test inrangecount(tree, queries, radius) == inrangecount(brute, queries, radius)
+            end
+            @test knn(tree, queries, 5, true)[2] == knn(brute, queries, 5, true)[2]
+            @test nn(tree, queries)[2] == nn(brute, queries)[2]
+        end
+    end
+end
+
 @testset "parallel construction" begin
     # parallel=true must produce a tree identical to a serial build
     # (also exercises the Threads.@spawn path even with a single thread)

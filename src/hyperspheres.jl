@@ -1,5 +1,3 @@
-const NormMetric = Union{Euclidean,Chebyshev,Cityblock,Minkowski,WeightedEuclidean,WeightedCityblock,WeightedMinkowski,Mahalanobis}
-
 """
     HyperSphere{N,T}
 
@@ -45,13 +43,6 @@ end
     return d, d <= eval_pow(m, s1.r + s2.r)
 end
 
-@inline function encloses(m::Metric,
-                          s1::HyperSphere{N},
-                          s2::HyperSphere{N}) where {N}
-    evaluate(m, s1.center, s2.center) + s1.r <= s2.r
-end
-
-
 @inline function encloses_fast(d, m::Metric,
                           s1::HyperSphere{N},
                           s2::HyperSphere{N}) where {N}
@@ -70,24 +61,6 @@ end
     else
         return d <= eval_pow(m, s2.r - s1.r)
     end
-end
-
-@inline function interpolate(::NormMetric,
-                             c1::V,
-                             c2::V,
-                             x,
-                             d) where {V <: AbstractVector}
-    alpha = x / d
-    center = (1 - alpha) * c1 + alpha * c2
-    return center, true
-end
-
-@inline function interpolate(::Metric,
-                             c1::V,
-                             ::V,
-                             ::Any,
-                             ::Any) where {V <: AbstractVector}
-    return c1, false
 end
 
 # Computes a bounding sphere for a set of points
@@ -113,31 +86,6 @@ function create_bsphere(data::AbstractVector{V}, metric::Metric, indices::Vector
         r += eps(r)
     end
     return HyperSphere(center, r)
-end
-
-# Creates a bounding sphere from two other spheres
-function create_bsphere(m::Metric,
-                        s1::HyperSphere{N,T},
-                        s2::HyperSphere{N,T}) where {N, T}
-    if encloses(m, s1, s2)
-        return HyperSphere(s2.center, s2.r)
-    elseif encloses(m, s2, s1)
-        return HyperSphere(s1.center, s1.r)
-    end
-
-    # Compute the distance x along a geodesic from s1.center to s2.center
-    # where the new center should be placed (note that 0 <= x <= d because
-    # neither s1 nor s2 contains the other)
-    dist = evaluate(m, s1.center, s2.center)
-    x = (s2.r - s1.r + dist) / 2
-    center, is_exact_center = interpolate(m, s1.center, s2.center, x, dist)
-    if is_exact_center
-        rad = (s2.r + s1.r + dist) / 2
-    else
-        rad = max(s1.r + evaluate(m, s1.center, center), s2.r + evaluate(m, s2.center, center))
-    end
-
-    return HyperSphere(SVector{N,T}(center), rad)
 end
 
 function distance_to_sphere(metric::Metric, point, sphere::HyperSphere)
