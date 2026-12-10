@@ -103,9 +103,12 @@ function _kdtree_rebuild(data::AbstractVector{V}, metric::MinkowskiMetric,
     # Create first bounding hyper rectangle that bounds all the input points
     hyper_rec = compute_bbox(data)
 
+    # Scratch space for the coordinates that the nodes are split along
+    keys = Vector{eltype(V)}(undef, n_p)
+
     # Call the recursive KDTree builder
     build_KDTree(1, data, data_reordered, hyper_rec, split_vals, split_dims, indices, indices_reordered,
-                 1:n_p, tree_data, reorder, parallel)
+                 keys, 1:n_p, tree_data, reorder, parallel)
     if reorder
         data = data_reordered
     end
@@ -147,6 +150,7 @@ function build_KDTree(index::Int,
                       split_dims::Vector{UInt16},
                       indices::Vector{Int},
                       indices_reordered::Vector{Int},
+                      keys::Vector,
                       range,
                       tree_data::TreeData,
                       reorder::Bool,
@@ -163,9 +167,10 @@ function build_KDTree(index::Int,
 
     split_dim = argmax(d -> hyper_rec.maxes[d] - hyper_rec.mins[d], 1:length(V))
 
-    select_spec!(indices, mid_idx, first(range), last(range), data, split_dim)
+    gather_keys!(keys, data, indices, range, split_dim)
+    select_keys!(keys, indices, mid_idx, first(range), last(range))
 
-    split_val = data[indices[mid_idx]][split_dim]
+    split_val = keys[mid_idx]
 
     split_vals[index] = split_val
     split_dims[index] = split_dim
@@ -176,18 +181,18 @@ function build_KDTree(index::Int,
 
     if parallel && Threads.nthreads() > 1 && n_p > parallel_threshold
         left_task = Threads.@spawn build_KDTree(getleft(index), data, data_reordered, hyper_rec_left, split_vals, split_dims,
-                                                indices, indices_reordered, first(range):mid_idx - 1, tree_data, reorder, parallel)
+                                                indices, indices_reordered, keys, first(range):mid_idx - 1, tree_data, reorder, parallel)
 
         build_KDTree(getright(index), data, data_reordered, hyper_rec_right, split_vals, split_dims,
-                    indices, indices_reordered, mid_idx:last(range), tree_data, reorder, parallel)
+                    indices, indices_reordered, keys, mid_idx:last(range), tree_data, reorder, parallel)
 
         fetch(left_task)
     else
         build_KDTree(getleft(index), data, data_reordered, hyper_rec_left, split_vals, split_dims,
-                    indices, indices_reordered, first(range):mid_idx - 1, tree_data, reorder, parallel)
+                    indices, indices_reordered, keys, first(range):mid_idx - 1, tree_data, reorder, parallel)
 
         build_KDTree(getright(index), data, data_reordered, hyper_rec_right, split_vals, split_dims,
-                    indices, indices_reordered, mid_idx:last(range), tree_data, reorder, parallel)
+                    indices, indices_reordered, keys, mid_idx:last(range), tree_data, reorder, parallel)
     end
 end
 

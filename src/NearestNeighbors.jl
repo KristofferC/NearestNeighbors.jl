@@ -2,7 +2,7 @@ module NearestNeighbors
 
 using Distances: Distances, PreMetric, Metric, UnionMinkowskiMetric, eval_reduce, eval_end, eval_op, eval_start, evaluate, parameters, Euclidean, Cityblock, Minkowski, Chebyshev, Hamming, WeightedEuclidean, WeightedCityblock, WeightedMinkowski
 
-using StaticArrays: StaticArrays, MVector, SVector
+using StaticArrays: StaticArrays, SVector
 using Base: setindex
 using AbstractTrees: AbstractTrees
 

@@ -81,12 +81,21 @@ function create_bsphere(data::AbstractVector{V}, metric::Metric, indices::Vector
     end
     center = n_finite == 0 ? acc : acc * (one(T) / n_finite)
     # float: metrics like Hamming return integer distances which have no eps
-    r = float(maximum(evaluate(metric, data[indices[i]], center) for i in range))
+    r = float(max_distance(metric, data, indices, range, center))
     if isfinite(r) # eps(Inf) is NaN
         r += eps(r)
     end
     return HyperSphere(center, r)
 end
+
+# Largest distance from `center` to the points in `range`
+max_distance(metric::Metric, data, indices, range, center) =
+    maximum(evaluate(metric, data[indices[i]], center) for i in range)
+
+# The final step of these metrics (e.g. the square root) is monotonic, so it
+# only has to be applied to the largest value.
+max_distance(metric::MinkowskiMetric, data, indices, range, center) =
+    eval_end(metric, maximum(evaluate_maybe_end(metric, data[indices[i]], center, false) for i in range))
 
 function distance_to_sphere(metric::Metric, point, sphere::HyperSphere)
     dist = evaluate(metric, point, sphere.center) - sphere.r

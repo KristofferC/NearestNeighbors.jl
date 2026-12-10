@@ -37,19 +37,14 @@ end
 function compute_bbox(data::AbstractVector{V}) where {V <: AbstractVector}
     T = eltype(V)
     n_dim = length(V)
-    maxes = zeros(MVector{n_dim, T})
-    mins = zeros(MVector{n_dim, T})
-    @inbounds for j in 1:n_dim
-        dim_max = typemin(T)
-        dim_min = typemax(T)
-        for k in eachindex(data)
-            dim_max = max(data[k][j], dim_max)
-            dim_min = min(data[k][j], dim_min)
-        end
-        maxes[j] = dim_max
-        mins[j] = dim_min
+    mins = fill(typemax(T), SVector{n_dim, T})
+    maxes = fill(typemin(T), SVector{n_dim, T})
+    @inbounds for k in eachindex(data)
+        p = SVector{n_dim, T}(data[k])
+        mins = min.(mins, p)
+        maxes = max.(maxes, p)
     end
-    return HyperRectangle(SVector(mins), SVector(maxes))
+    return HyperRectangle(mins, maxes)
 end
 
 @inline distance_function_max(vald, maxd, mind) = max(abs(maxd - vald), abs(vald - mind))

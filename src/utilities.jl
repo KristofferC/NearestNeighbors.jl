@@ -2,17 +2,12 @@
 function find_largest_spread(data::AbstractVector{V}, indices, range) where {V}
     T = eltype(V)
     n_dim = length(V)
-    mins = MVector{n_dim, T}(undef)
-    maxes = MVector{n_dim, T}(undef)
-    fill!(mins, typemax(T))
-    fill!(maxes, typemin(T))
+    mins = fill(typemax(T), SVector{n_dim, T})
+    maxes = fill(typemin(T), SVector{n_dim, T})
     @inbounds for i in range
-        p = data[indices[i]]
-        for dim in 1:n_dim
-            v = p[dim]
-            mins[dim] = min(mins[dim], v)
-            maxes[dim] = max(maxes[dim], v)
-        end
+        p = SVector{n_dim, T}(data[indices[i]])
+        mins = min.(mins, p)
+        maxes = max.(maxes, p)
     end
     split_dim = 1
     max_spread = zero(T)
@@ -26,34 +21,64 @@ function find_largest_spread(data::AbstractVector{V}, indices, range) where {V}
     return split_dim
 end
 
-# Taken from https://github.com/JuliaLang/julia/blob/v0.3.5/base/sort.jl
-# and modified to compare against a matrix
-@inline function select_spec!(v::Vector{Int}, k::Int, lo::Int,
-                              hi::Int, data::AbstractVector, dim::Int)
+# Copy coordinate `dim` of the points in `range` into `keys`, so that the
+# selection below can work on contiguous memory instead of chasing `indices`
+# into `data` for every comparison.
+@inline function gather_keys!(keys::Vector, data::AbstractVector, indices::Vector{Int}, range, dim::Int)
+    @inbounds for i in range
+        keys[i] = data[indices[i]][dim]
+    end
+    return
+end
+
+# Partially sort `keys[lo:hi]`, permuting `v[lo:hi]` along with it, such that
+# `keys[k]` holds the value it would have in sorted order, preceded by no
+# larger and followed by no smaller keys.
+#
+# Quickselect with a median-of-three pivot. The partition loop has no data
+# dependent branch (the comparison only advances the write position), which
+# makes it much faster than a Hoare partition on unpredictable input.
+function select_keys!(keys::Vector, v::Vector{Int}, k::Int, lo::Int, hi::Int)
     lo <= k <= hi || error("select index $k is out of range $lo:$hi")
-    @inbounds while lo < hi
-        if hi - lo == 1
-            if data[v[hi]][dim] < data[v[lo]][dim]
-                v[lo], v[hi] = v[hi], v[lo]
-            end
-            return
+    checkbounds(keys, lo:hi)
+    checkbounds(v, lo:hi)
+    @inbounds while hi - lo > 16
+        a, b, c = keys[lo], keys[(lo + hi) >>> 1], keys[hi]
+        pivot = max(min(a, b), min(max(a, b), c))
+        # keys[lo:j-1] < pivot <= keys[j:hi]
+        j = lo
+        for i in lo:hi
+            ki, vi = keys[i], v[i]
+            keys[i], v[i] = keys[j], v[j]
+            keys[j], v[j] = ki, vi
+            j += ki < pivot
         end
-        pivot = v[(lo + hi) >>> 1]
-        i, j = lo, hi
-        while true
-            while data[v[i]][dim] < data[pivot][dim]; i += 1; end
-            while data[pivot][dim] < data[v[j]][dim]; j -= 1; end
-            i <= j || break
-            v[i], v[j] = v[j], v[i]
-            i += 1; j -= 1
-        end
-        if k <= j
-            hi = j
-        elseif i <= k
-            lo = i
+        if k < j
+            hi = j - 1
+        elseif j > lo
+            lo = j
         else
-            return
+            # The pivot is the smallest key so the range did not shrink.
+            # Gather the keys equal to it at the front: keys[lo:j-1] == pivot
+            for i in lo:hi
+                ki, vi = keys[i], v[i]
+                keys[i], v[i] = keys[j], v[j]
+                keys[j], v[j] = ki, vi
+                j += !(pivot < ki)
+            end
+            k < j && return
+            lo = j
         end
+    end
+    # Insertion sort the remaining small range
+    @inbounds for i in (lo + 1):hi
+        ki, vi = keys[i], v[i]
+        j = i - 1
+        while j >= lo && ki < keys[j]
+            keys[j + 1], v[j + 1] = keys[j], v[j]
+            j -= 1
+        end
+        keys[j + 1], v[j + 1] = ki, vi
     end
     return
 end

@@ -80,6 +80,29 @@ end
     end
 end
 
+@testset "selection of the split position" begin
+    select_keys! = NearestNeighbors.select_keys!
+    for trial in 1:500
+        n = rand(1:300)
+        # Few distinct values make ties (and pivots equal to the minimum) common
+        keys = rand(Bool) ? rand(n) : Float64.(rand(0:rand(1:5), n))
+        rand() < 0.2 && (keys[rand(1:n)] = Inf)
+        rand() < 0.2 && (keys[rand(1:n)] = -Inf)
+        lo = rand(1:n); hi = rand(lo:n); k = rand(lo:hi)
+        orig = copy(keys)
+        perm = collect(1:n)
+        select_keys!(keys, perm, k, lo, hi)
+        @test all(<=(keys[k]), view(keys, lo:k))
+        @test all(>=(keys[k]), view(keys, k:hi))
+        @test keys[k] == sort(orig[lo:hi])[k - lo + 1]
+        # The permutation follows the keys and nothing outside the range moves
+        @test keys == orig[perm]
+        @test isperm(perm)
+        @test perm[1:lo-1] == 1:lo-1 && perm[hi+1:end] == hi+1:n
+    end
+    @test_throws ErrorException select_keys!([1.0, 2.0], [1, 2], 3, 1, 2)
+end
+
 @testset "points far from the origin" begin
     # The distances between the points are close to the resolution of their
     # coordinates. Bounding regions must still enclose their points (the

@@ -106,9 +106,12 @@ function _balltree_rebuild(data::AbstractVector{V}, metric::Metric,
     end
 
     if n_p > 0
+        # Scratch space for the coordinates that the nodes are split along
+        keys = Vector{eltype(V)}(undef, n_p)
+
         # Call the recursive BallTree builder
         build_BallTree(1, data, data_reordered, hyper_spheres, metric, indices, indices_reordered,
-                       1:n_p, tree_data, reorder, parallel)
+                       keys, 1:n_p, tree_data, reorder, parallel)
     end
 
     if reorder
@@ -152,6 +155,7 @@ function build_BallTree(index::Int,
                         metric::Metric,
                         indices::Vector{Int},
                         indices_reordered::Vector{Int},
+                        keys::Vector,
                         range::UnitRange{Int},
                         tree_data::TreeData,
                         reorder::Bool,
@@ -176,27 +180,28 @@ function build_BallTree(index::Int,
 
     # Sort the data at the mid_idx boundary using the split_dim
     # to compare
-    select_spec!(indices, mid_idx, first(range), last(range), data, split_dim)
+    gather_keys!(keys, data, indices, range, split_dim)
+    select_keys!(keys, indices, mid_idx, first(range), last(range))
 
     parallel_threshold = 10 * tree_data.leafsize
 
     if parallel && Threads.nthreads() > 1 && n_points > parallel_threshold
         left_task = Threads.@spawn build_BallTree(getleft(index), data, data_reordered, hyper_spheres, metric,
-                                                  indices, indices_reordered, first(range):mid_idx - 1,
+                                                  indices, indices_reordered, keys, first(range):mid_idx - 1,
                                                   tree_data, reorder, parallel)
 
         build_BallTree(getright(index), data, data_reordered, hyper_spheres, metric,
-                      indices, indices_reordered, mid_idx:last(range),
+                      indices, indices_reordered, keys, mid_idx:last(range),
                       tree_data, reorder, parallel)
 
         wait(left_task)
     else
         build_BallTree(getleft(index), data, data_reordered, hyper_spheres, metric,
-                       indices, indices_reordered, first(range):mid_idx - 1,
+                       indices, indices_reordered, keys, first(range):mid_idx - 1,
                        tree_data, reorder, parallel)
 
         build_BallTree(getright(index), data, data_reordered, hyper_spheres, metric,
-                      indices, indices_reordered, mid_idx:last(range),
+                      indices, indices_reordered, keys, mid_idx:last(range),
                       tree_data, reorder, parallel)
     end
 
