@@ -9,7 +9,7 @@ using Test
 using Distances: evaluate
 
 @testset "Trees reject NaNs" begin
-    data_vec = [SVector{2,Float64}(NaN, 0.0), SVector{2,Float64}(1.0, 1.0)]
+    data_vec = [SVector{2, Float64}(NaN, 0.0), SVector{2, Float64}(1.0, 1.0)]
     data_mat = [NaN 0.0; 1.0 1.0]
 
     for TreeType in (KDTree, BallTree, BruteTree)
@@ -22,9 +22,11 @@ end
     # Points at infinity are allowed: finite-distance neighbors take precedence,
     # and infinite points must not corrupt the results for the finite points
     # (issue #78: Inf points used to poison BallTree bounding spheres with NaNs)
-    coords = [29882.5 25974.3 Inf Inf 17821.8 Inf Inf Inf Inf Inf 16322.0;
-              9279.86 9286.35 Inf Inf 10320.4 Inf Inf Inf Inf Inf 11459.0;
-              0.0     0.0     Inf Inf 0.0     Inf Inf Inf Inf Inf 0.0]
+    coords = [
+        29882.5 25974.3 Inf Inf 17821.8 Inf Inf Inf Inf Inf 16322.0;
+        9279.86 9286.35 Inf Inf 10320.4 Inf Inf Inf Inf Inf 11459.0;
+        0.0     0.0     Inf Inf 0.0     Inf Inf Inf Inf Inf 0.0
+    ]
     point = [17889.55, 2094.45, 0.0]
     for TreeType in (KDTree, BallTree, BruteTree)
         idxs, dists = knn(TreeType(coords), point, 1)
@@ -60,14 +62,14 @@ end
 
 @testset "knn rejects NaNs" begin
     for TreeType in (KDTree, BallTree, BruteTree)
-        data = [SVector{2,Float64}(0.0, 0.0), SVector{2,Float64}(1.0, 1.0)]
+        data = [SVector{2, Float64}(0.0, 0.0), SVector{2, Float64}(1.0, 1.0)]
         tree = TreeType(data)
 
         # Single query point (vector) containing NaN
         @test_throws ArgumentError knn(tree, [NaN, 0.0], 1)
 
         # Vector-of-vectors query containing NaN
-        query_vec = [SVector{2,Float64}(NaN, 0.0)]
+        query_vec = [SVector{2, Float64}(NaN, 0.0)]
         @test_throws ArgumentError knn(tree, query_vec, 1)
 
         # Matrix query containing NaN
@@ -78,14 +80,14 @@ end
 
 @testset "inrange rejects NaNs" begin
     for TreeType in (KDTree, BallTree, BruteTree)
-        data = [SVector{2,Float64}(0.0, 0.0), SVector{2,Float64}(1.0, 1.0)]
+        data = [SVector{2, Float64}(0.0, 0.0), SVector{2, Float64}(1.0, 1.0)]
         tree = TreeType(data)
 
         # Single query point (vector) containing NaN
         @test_throws ArgumentError inrange(tree, [NaN, 0.0], 1.0)
 
         # Vector-of-vectors query containing NaN
-        query_vec = [SVector{2,Float64}(NaN, 0.0)]
+        query_vec = [SVector{2, Float64}(NaN, 0.0)]
         @test_throws ArgumentError inrange(tree, query_vec, 1.0)
 
         # Matrix query containing NaN
@@ -96,14 +98,14 @@ end
 
 @testset "inrangecount rejects NaNs" begin
     for TreeType in (KDTree, BallTree, BruteTree)
-        data = [SVector{2,Float64}(0.0, 0.0), SVector{2,Float64}(1.0, 1.0)]
+        data = [SVector{2, Float64}(0.0, 0.0), SVector{2, Float64}(1.0, 1.0)]
         tree = TreeType(data)
 
         # Single query point (vector) containing NaN
         @test_throws ArgumentError inrangecount(tree, [NaN, 0.0], 1.0)
 
         # Vector-of-vectors query containing NaN
-        query_vec = [SVector{2,Float64}(NaN, 0.0)]
+        query_vec = [SVector{2, Float64}(NaN, 0.0)]
         @test_throws ArgumentError inrangecount(tree, query_vec, 1.0)
 
         # Matrix query containing NaN
@@ -119,7 +121,7 @@ end
         @test knn(tree, [0.0], 2) == ([1, 2], [0.0, Inf])
         @test knn(FilteredTree(!(i -> i == 2), tree), [0.0], 2) == ([1], [0.0])
         @test nn(FilteredTree(!(==(1)), tree), [0.0]) == (2, Inf)
-        inf_tree = Tree([Inf Inf]; reorder, leafsize=1)
+        inf_tree = Tree([Inf Inf]; reorder, leafsize = 1)
         @test nn(inf_tree, [0.0])[1] in (1, 2)
         @test nn(inf_tree, [0.0])[2] == Inf
         idx, dist = knn(inf_tree, [0.0], 2)
@@ -130,7 +132,7 @@ end
         @test_throws ArgumentError nn(inf_tree, [Inf])
         @test_throws ArgumentError allnn(inf_tree)
 
-        tree = Tree([0.8 0.3 Inf]; reorder, leafsize=1)
+        tree = Tree([0.8 0.3 Inf]; reorder, leafsize = 1)
         for skip in (Returns(false), i -> false)
             idx, dist = knn(FilteredTree(!skip, tree), [0.0], 3)
             @test sort(idx) == [1, 2, 3]
@@ -175,12 +177,14 @@ end
     cases = (
         ([Inf -Inf Inf 0.0 2.0 -Inf 1.0], ([0.0], [Inf], [-Inf])),
         ([Inf Inf Inf Inf Inf Inf Inf], ([0.0], [Inf])),
-        ([1e308 -1e308 1e308 -1e308 1e308 -1e308 0.0], ([0.0], [1e308])),
-        ([Inf 0.0 -Inf Inf 1.0 2.0 3.0; 0.0 Inf 1.0 Inf 2.0 3.0 4.0],
-         ([0.0, 0.0], [Inf, 0.0], [0.0, Inf])),
+        ([1.0e308 -1.0e308 1.0e308 -1.0e308 1.0e308 -1.0e308 0.0], ([0.0], [1.0e308])),
+        (
+            [Inf 0.0 -Inf Inf 1.0 2.0 3.0; 0.0 Inf 1.0 Inf 2.0 3.0 4.0],
+            ([0.0, 0.0], [Inf, 0.0], [0.0, Inf]),
+        ),
     )
     for (data, queries) in cases, metric in metrics,
-        Tree in (KDTree, BallTree, BruteTree), reorder in (false, true), leafsize in (1, 2, 10)
+            Tree in (KDTree, BallTree, BruteTree), reorder in (false, true), leafsize in (1, 2, 10)
         inner_tree = Tree(data, metric; reorder, leafsize)
         periodic = PeriodicTree(inner_tree, fill(-Inf, size(data, 1)), fill(Inf, size(data, 1)))
         for tree in (inner_tree, periodic), q in queries, skip in (Returns(false), iseven, Returns(true))

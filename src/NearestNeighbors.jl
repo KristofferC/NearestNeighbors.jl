@@ -13,13 +13,13 @@ export preorder, postorder, leaves
 export HyperRectangle, HyperSphere
 
 export Euclidean,
-       Cityblock,
-       Minkowski,
-       Chebyshev,
-       Hamming,
-       WeightedEuclidean,
-       WeightedCityblock,
-       WeightedMinkowski
+    Cityblock,
+    Minkowski,
+    Chebyshev,
+    Hamming,
+    WeightedEuclidean,
+    WeightedCityblock,
+    WeightedMinkowski
 
 # Documented but not exported
 @static if VERSION >= v"1.11.0-DEV.469"
@@ -32,17 +32,20 @@ end
 Abstract supertype of all trees. `V` is the type of the stored points and `P`
 the type of the metric.
 """
-abstract type NNTree{V <: AbstractVector,P <: PreMetric} end
+abstract type NNTree{V <: AbstractVector, P <: PreMetric} end
 
 # Trees whose storage can be taken over by the mutating constructors
 # (KDTree!, BallTree!, BruteTree!) override this to error when a consumed
 # tree is used.
 @inline check_valid(::NNTree) = nothing
-@noinline throw_consumed(tree) = throw(ArgumentError(
-    "the storage of this tree was taken over by `$(nameof(typeof(tree)))!`; the tree can no longer be used"))
+@noinline throw_consumed(tree) = throw(
+    ArgumentError(
+        "the storage of this tree was taken over by `$(nameof(typeof(tree)))!`; the tree can no longer be used"
+    )
+)
 
-const NonweightedMinkowskiMetric = Union{Euclidean,Chebyshev,Cityblock,Minkowski}
-const WeightedMinkowskiMetric = Union{WeightedEuclidean,WeightedCityblock,WeightedMinkowski}
+const NonweightedMinkowskiMetric = Union{Euclidean, Chebyshev, Cityblock, Minkowski}
+const WeightedMinkowskiMetric = Union{WeightedEuclidean, WeightedCityblock, WeightedMinkowski}
 const MinkowskiMetric = UnionMinkowskiMetric
 
 # `length` of a point type when the type itself encodes it (e.g. `SVector`),
@@ -60,8 +63,11 @@ function tree_dimension(tree::NNTree{V}) where {V}
     return isempty(data) ? nothing : length(first(data))
 end
 
-@noinline throw_dimension_mismatch(point_dim, tree_dim) = throw(ArgumentError(
-    "dimension of input points:$(point_dim) and tree data:$(tree_dim) must agree"))
+@noinline throw_dimension_mismatch(point_dim, tree_dim) = throw(
+    ArgumentError(
+        "dimension of input points:$(point_dim) and tree data:$(tree_dim) must agree"
+    )
+)
 
 function check_input(tree::NNTree, points::AbstractVector{V2}) where {V2 <: AbstractVector}
     check_valid(tree)
@@ -70,27 +76,31 @@ function check_input(tree::NNTree, points::AbstractVector{V2}) where {V2 <: Abst
     for p in points
         length(p) == dim || throw_dimension_mismatch(length(p), dim)
     end
+    return
 end
 
 function check_input(tree::NNTree, point::AbstractVector{T}) where {T <: Number}
     check_valid(tree)
     dim = tree_dimension(tree)
-    dim === nothing || length(point) == dim || throw_dimension_mismatch(length(point), dim)
+    return dim === nothing || length(point) == dim || throw_dimension_mismatch(length(point), dim)
 end
 
 function check_input(tree::NNTree, m::AbstractMatrix)
     check_valid(tree)
     dim = tree_dimension(tree)
-    dim === nothing || size(m, 1) == dim || throw_dimension_mismatch(size(m, 1), dim)
+    return dim === nothing || size(m, 1) == dim || throw_dimension_mismatch(size(m, 1), dim)
 end
 
 get_T(::Type{T}) where {T} = typeof(float(zero(T)))
 
 # The trees other than `BruteTree` need the dimension of the points in their type
 function check_static_points(Tree, ::Type{V}) where {V}
-    applicable(length, V) || throw(ArgumentError(
-        "a $(nameof(Tree)) needs a point type with the dimension in it, such as `SVector`, got `$V`. " *
-        "Pass the points as the columns of a matrix or convert them with `SVector{dim}.(points)`"))
+    applicable(length, V) || throw(
+        ArgumentError(
+            "a $(nameof(Tree)) needs a point type with the dimension in it, such as `SVector`, got `$V`. " *
+                "Pass the points as the columns of a matrix or convert them with `SVector{dim}.(points)`"
+        )
+    )
     return
 end
 
@@ -114,11 +124,11 @@ include("inrange.jl")
 include("inrange_region.jl")
 
 # Type for internal distance calculations (before eval_end)
-dist_type_internal(tree::NNTree{V}) where V = get_T(eltype(V))
-dist_type_internal(tree::KDTree{V}) where V = typeof(eval_pow(tree.metric, zero(get_T(eltype(V)))))
+dist_type_internal(tree::NNTree{V}) where {V} = get_T(eltype(V))
+dist_type_internal(tree::KDTree{V}) where {V} = typeof(eval_pow(tree.metric, zero(get_T(eltype(V)))))
 
 # Get the "infinity" value in the correct distance space for the tree
-dist_typemax(tree::NNTree{V}) where V = typemax(dist_type_internal(tree))
+dist_typemax(tree::NNTree{V}) where {V} = typemax(dist_type_internal(tree))
 
 for dim in (2, 3)
     for Tree in (KDTree, BallTree)

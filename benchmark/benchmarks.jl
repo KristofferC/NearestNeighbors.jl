@@ -16,8 +16,10 @@ for n_points in (EXTENSIVE_BENCHMARK ? (10^3, 10^5) : 10^5)
         data = rand(StableRNG(123), dim, n_points)
         for leafsize in (EXTENSIVE_BENCHMARK ? (1, 10) : 10)
             for reorder in (true, false)
-                for (tree_type, SUITE_name) in ((KDTree, "kd tree"),
-                                                (BallTree, "ball tree"))
+                for (tree_type, SUITE_name) in (
+                        (KDTree, "kd tree"),
+                        (BallTree, "ball tree"),
+                    )
                     tree = tree_type(data; leafsize = leafsize, reorder = reorder)
                     SUITE["build tree"]["$(tree_type) $dim × $n_points, ls = $leafsize, reorder = $reorder"] = @benchmarkable $(tree_type)($data; leafsize = $leafsize, reorder = $reorder)
 
@@ -29,7 +31,7 @@ for n_points in (EXTENSIVE_BENCHMARK ? (10^3, 10^5) : 10^5)
 
                     # Add mixed periodic/non-periodic benchmarks (only for multi-dimensional cases)
                     if dim > 1
-                        bounds_max_mixed = [ones(dim-1); Inf]  # Last dimension non-periodic
+                        bounds_max_mixed = [ones(dim - 1); Inf]  # Last dimension non-periodic
                         ptree_mixed = PeriodicTree(tree, bounds_min, bounds_max_mixed)
                         SUITE["build tree"]["PeriodicMixed$(tree_type) $dim × $n_points, ls = $leafsize, reorder = $reorder"] = @benchmarkable PeriodicTree($tree, $bounds_min, $bounds_max_mixed)
                     end
@@ -45,7 +47,7 @@ for n_points in (EXTENSIVE_BENCHMARK ? (10^3, 10^5) : 10^5)
                         end
                         perc = 0.01
                         V = π^(dim / 2) / gamma(dim / 2 + 1) * (1 / 2)^dim
-                        r = (V * perc * gamma(dim / 2 + 1))^(1/dim)
+                        r = (V * perc * gamma(dim / 2 + 1))^(1 / dim)
                         r_formatted = @sprintf("%3.2e", r)
                         SUITE["inrange"]["$(tree_type) $dim × $n_points, ls = $leafsize, reorder = $reorder, input_size = $input_size, r = $r_formatted"] = @benchmarkable inrange($tree, $input_data, $r)
                         SUITE["inrange"]["Periodic$(tree_type) $dim × $n_points, ls = $leafsize, reorder = $reorder, input_size = $input_size, r = $r_formatted"] = @benchmarkable inrange($ptree, $input_data, $r)

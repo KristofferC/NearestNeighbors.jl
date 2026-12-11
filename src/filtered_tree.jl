@@ -52,7 +52,7 @@ check_valid(tree::FilteredTree) = check_valid(tree.tree)
 
 function Base.show(io::IO, tree::FilteredTree)
     println(io, "FilteredTree wrapping a")
-    show(io, tree.tree)
+    return show(io, tree.tree)
 end
 
 PeriodicTree(::FilteredTree, bounds_min, bounds_max) =
@@ -60,7 +60,10 @@ PeriodicTree(::FilteredTree, bounds_min, bounds_max) =
 
 # It is not clear what the result for the points that are filtered out should
 # be, or how the result should be indexed without them.
-not_filterable(f, alt) = throw(ArgumentError(
-    "`$f` is not supported for a FilteredTree, call `$alt` for each point of interest instead"))
+not_filterable(f, alt) = throw(
+    ArgumentError(
+        "`$f` is not supported for a FilteredTree, call `$alt` for each point of interest instead"
+    )
+)
 allknn(::FilteredTree, ::Integer; kwargs...) = not_filterable(:allknn, :knn)
 allnn(::FilteredTree; kwargs...) = not_filterable(:allnn, :nn)

@@ -31,8 +31,10 @@ open(joinpath(@__DIR__, "..", "src", "assets", "tree_timings.csv"), "w") do io
             build_time = mintime(() -> build(Tree, data))
             tree = build(Tree, data)
             query = mintime(() -> knn(tree, queries, K); runs = Tree === BruteTree ? 2 : 5)
-            println(io, nameof(Tree), ",", dim, ",", round(build_time * 1e3; sigdigits = 3), ",",
-                    round(query / NQUERIES * 1e6; sigdigits = 3))
+            println(
+                io, nameof(Tree), ",", dim, ",", round(build_time * 1.0e3; sigdigits = 3), ",",
+                round(query / NQUERIES * 1.0e6; sigdigits = 3)
+            )
             @info "done" Tree dim
         end
     end

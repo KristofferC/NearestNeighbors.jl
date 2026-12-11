@@ -6,9 +6,9 @@ using Test
 using NearestNeighbors, StaticArrays, Distances, CellListMap, StableRNGs
 
 function create_trees(data, bounds_max, reorder)
-    kdtree = KDTree(data; leafsize=1, reorder)
-    balltree = BallTree(data; leafsize=1, reorder)
-    brutetree_base = BruteTree(data; reorder=false)
+    kdtree = KDTree(data; leafsize = 1, reorder)
+    balltree = BallTree(data; leafsize = 1, reorder)
+    brutetree_base = BruteTree(data; reorder = false)
     bounds_min = zeros(length(bounds_max))
 
     pkdtree = PeriodicTree(kdtree, bounds_min, bounds_max)
@@ -23,7 +23,7 @@ function test_periodic_euclidean_against_brute_inrange(pkdtree, pballtree, pbrut
     idx_pkdtree = sort(inrange(pkdtree, point, r))
     idx_pballtree = sort(inrange(pballtree, point, r))
     idx_pbrutetree = sort(inrange(pbrutetree, point, r))
-    @test idx_btree == idx_pkdtree == idx_pballtree == idx_pbrutetree
+    return @test idx_btree == idx_pkdtree == idx_pballtree == idx_pbrutetree
 end
 
 function test_periodic_euclidean_against_brute_knn(pkdtree, pballtree, pbrutetree, btree, point, k)
@@ -49,7 +49,7 @@ function test_periodic_euclidean_against_brute_knn(pkdtree, pballtree, pbrutetre
 end
 
 function test_data_bounds_point(data, bounds_max, point)
-    for reorder = (false, true)
+    for reorder in (false, true)
         pkdtree, pballtree, pbrutetree, btree = create_trees(data, bounds_max, reorder)
         for k in 1:length(data)
             dists = test_periodic_euclidean_against_brute_knn(pkdtree, pballtree, pbrutetree, btree, point, k)
@@ -57,6 +57,7 @@ function test_data_bounds_point(data, bounds_max, point)
             test_periodic_euclidean_against_brute_inrange(pkdtree, pballtree, pbrutetree, btree, point, r)
         end
     end
+    return
 end
 
 @testset "Data bounds smoke" begin
@@ -108,7 +109,7 @@ end
         [0.5, 5.0],   # Near left boundary (should wrap)
         [9.5, 5.0],   # Near right boundary (should wrap)
         [5.0, 1.0],   # Middle x, near bottom y
-        [5.0, 10.0]   # Middle x, near top y
+        [5.0, 10.0],   # Middle x, near top y
     ]
 
     for query_point in test_points
@@ -149,7 +150,7 @@ end
         [7.5, 6.0],   # Near right boundary
         [4.0, 2.0],   # Middle
         [8.5, 4.0],   # Outside right boundary (should wrap to 0.5)
-        [-0.5, 7.0]   # Outside left boundary (should wrap to 7.5)
+        [-0.5, 7.0],   # Outside left boundary (should wrap to 7.5)
     ]
 
     for query_point in test_points1
@@ -180,7 +181,7 @@ end
         [6.0, 7.5],   # Near top boundary
         [4.0, 4.0],   # Middle
         [7.0, 8.5],   # Outside top boundary (should wrap to 0.5)
-        [1.0, -0.5]   # Outside bottom boundary (should wrap to 7.5)
+        [1.0, -0.5],   # Outside bottom boundary (should wrap to 7.5)
     ]
 
     for query_point in test_points2
@@ -210,7 +211,7 @@ end
         [1.5, 3.0, 4.0],   # Near first data point
         [7.5, 6.0, 9.5],   # Near boundaries in periodic dimensions
         [4.0, 5.0, 5.0],   # Middle
-        [8.5, 7.0, 10.5]   # Outside periodic boundaries
+        [8.5, 7.0, 10.5],   # Outside periodic boundaries
     ]
 
     for query_point in test_points3
@@ -274,7 +275,7 @@ end
         [0.0, 0.0],    # Corner
         [10.0, 10.0],  # Opposite corner
         [0.15, 0.2],   # Near dense cluster
-        [9.75, 9.75]   # Near other dense cluster
+        [9.75, 9.75],   # Near other dense cluster
     ]
 
     for query_point in query_points
@@ -301,7 +302,7 @@ end
 
     queries = (
         ([0.0, 5.0], (1.0,)),
-        ([10.5, 5.0], (2.0,))
+        ([10.5, 5.0], (2.0,)),
     )
 
     for (query_point, radii) in queries
@@ -333,7 +334,7 @@ end
         [0.05, 0.05],   # Very close to boundary
         [9.95, 9.95],   # Very close to opposite boundary
         [11.0, 1.0],    # Outside box (should wrap)
-        [-1.0, 9.0]     # Outside box (should wrap)
+        [-1.0, 9.0],     # Outside box (should wrap)
     ]
 
     for query_point in test_points
@@ -434,9 +435,9 @@ end
     @test_throws ArgumentError PeriodicTree(kdtree_good, [0.0], bounds_max)
     @test_throws ArgumentError PeriodicTree(kdtree_good, bounds_min, [10.0])
 
-   # Test invalid box dimensions
-   @test_throws ArgumentError PeriodicTree(kdtree_good, [0.0, 0.0], [-1.0, 10.0])
-   @test_throws ArgumentError PeriodicTree(kdtree_good, [5.0, 0.0], [3.0, 10.0])
+    # Test invalid box dimensions
+    @test_throws ArgumentError PeriodicTree(kdtree_good, [0.0, 0.0], [-1.0, 10.0])
+    @test_throws ArgumentError PeriodicTree(kdtree_good, [5.0, 0.0], [3.0, 10.0])
 end
 
 @testset "CellListMap parity" begin
@@ -450,7 +451,7 @@ end
     ptree = PeriodicTree(tree, bounds_min, bounds_max)
 
     coords = reduce(hcat, data)
-    pairs = neighborlist(positions=coords, cutoff=radius, unitcell=bounds_max .- bounds_min)
+    pairs = neighborlist(positions = coords, cutoff = radius, unitcell = bounds_max .- bounds_min)
     adjacency = [Set{Int}() for _ in 1:length(data)]
     for (i, j, _) in pairs
         push!(adjacency[i], j)
@@ -476,7 +477,7 @@ end
     for query in far_points
         idx_p, dist_p = knn(ptree, query, 1)
         idx_b, dist_b = knn(btree, query, 1)
-        @test dist_p ≈ dist_b atol=1e-12
+        @test dist_p ≈ dist_b atol = 1.0e-12
         @test idx_p == idx_b
         @test sort(inrange(ptree, query, 0.25)) == sort(inrange(btree, query, 0.25))
     end
@@ -491,8 +492,10 @@ end
 @testset "Periodic bounds have independent coordinate types" begin
     for Tree in (KDTree, BallTree, BruteTree), T in (Int, Float32, Float64)
         tree = Tree(T[0 1])
-        for (lo, hi) in (([0.0], [1.5]), ([0], [1.5]), (Float32[0], [1.5]),
-                         (Float32[0], Float32[1.5]))
+        for (lo, hi) in (
+                ([0.0], [1.5]), ([0], [1.5]), (Float32[0], [1.5]),
+                (Float32[0], Float32[1.5]),
+            )
             periodic = PeriodicTree(tree, lo, hi)
             @test nn(periodic, [1.4])[1] == 1
             @test nn(periodic, [1.4])[2] ≈ 0.1

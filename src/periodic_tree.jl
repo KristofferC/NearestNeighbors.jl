@@ -47,9 +47,9 @@ query_point = [9.0, 1.0]
 idxs, dists = knn(ptree, query_point, 2)
 ```
 """
-struct PeriodicTree{V<:AbstractVector, M, Tree <: NNTree{V, M}, D, W} <: NNTree{V,M}
+struct PeriodicTree{V <: AbstractVector, M, Tree <: NNTree{V, M}, D, W} <: NNTree{V, M}
     tree::Tree
-    bbox::HyperRectangle{SVector{D,W}}
+    bbox::HyperRectangle{SVector{D, W}}
     combos::Vector{SVector{D, Int}}
     box_widths::SVector{D, W}
 end
@@ -59,7 +59,7 @@ PeriodicTree(tree::NNTree, box::HyperRectangle) = PeriodicTree(tree, box.mins, b
 PeriodicTree(::PeriodicTree, bounds_min, bounds_max) =
     throw(ArgumentError("a PeriodicTree cannot wrap another PeriodicTree"))
 
-function PeriodicTree(tree::NNTree{V,M}, bounds_min, bounds_max) where {V,M}
+function PeriodicTree(tree::NNTree{V, M}, bounds_min, bounds_max) where {V, M}
     check_valid(tree)
     dim = length(V)
     if length(bounds_min) != dim || length(bounds_max) != dim
@@ -71,10 +71,12 @@ function PeriodicTree(tree::NNTree{V,M}, bounds_min, bounds_max) where {V,M}
     # Store finite box widths, use zero width for non-periodic dimensions to avoid Inf * 0 = NaN
     raw_widths = maxs_vec .- mins_vec
     width_type = eltype(raw_widths)
-    box_widths = SVector{dim, width_type}(ntuple(Val(dim)) do i
-        width = raw_widths[i]
-        isfinite(width) ? width : zero(width_type)
-    end)
+    box_widths = SVector{dim, width_type}(
+        ntuple(Val(dim)) do i
+            width = raw_widths[i]
+            isfinite(width) ? width : zero(width_type)
+        end
+    )
 
     # Check for valid box dimensions (finite dimensions must be positive)
     for i in 1:dim
@@ -126,7 +128,7 @@ function PeriodicTree(tree::NNTree{V,M}, bounds_min, bounds_max) where {V,M}
 
     return PeriodicTree{V, M, typeof(tree), dim, width_type}(
         tree,
-        HyperRectangle{SVector{dim,width_type}}(mins_vec, maxs_vec),
+        HyperRectangle{SVector{dim, width_type}}(mins_vec, maxs_vec),
         combos_reordered,
         box_widths
     )
@@ -141,16 +143,18 @@ get_tree(tree::PeriodicTree) = tree.tree
     mins = tree.bbox.mins
     widths = tree.box_widths
     Tcoord = promote_type(T, eltype(mins))
-    return SVector{D, Tcoord}(ntuple(Val(D)) do dim
-        width = Tcoord(widths[dim])
-        coord = Tcoord(point[dim])
-        if iszero(width)
-            coord
-        else
-            minv = Tcoord(mins[dim])
-            minv + mod(coord - minv, width)
+    return SVector{D, Tcoord}(
+        ntuple(Val(D)) do dim
+            width = Tcoord(widths[dim])
+            coord = Tcoord(point[dim])
+            if iszero(width)
+                coord
+            else
+                minv = Tcoord(mins[dim])
+                minv + mod(coord - minv, width)
+            end
         end
-    end)
+    )
 end
 
 function Base.show(io::IO, tree::PeriodicTree{V}) where {V}
@@ -173,7 +177,7 @@ function Base.show(io::IO, tree::PeriodicTree{V}) where {V}
 
     println(io, "  Number of points: ", length(tree.tree.data))
     println(io, "  Metric: ", tree.tree.metric)
-    print(io,   "  Reordered: ", tree.tree.reordered)
+    return print(io, "  Reordered: ", tree.tree.reordered)
 end
 
 # A point is at infinite distance if any of its periodic images is
@@ -186,13 +190,15 @@ function has_infinite_distance(tree::PeriodicTree, x, point)
     return false
 end
 
-function _knn(tree::PeriodicTree{V,M},
-    point::AbstractVector,
-    best_idxs::Union{Integer, AbstractVector{<:Integer}},
-    best_dists::Union{Number, AbstractVector},
-    best_dists_final::Union{Nothing, AbstractVector},
-    skip::F,
-    self_idx::Int=0) where {V, M, F}
+function _knn(
+        tree::PeriodicTree{V, M},
+        point::AbstractVector,
+        best_idxs::Union{Integer, AbstractVector{<:Integer}},
+        best_dists::Union{Number, AbstractVector},
+        best_dists_final::Union{Nothing, AbstractVector},
+        skip::F,
+        self_idx::Int = 0
+    ) where {V, M, F}
 
     inner_tree = tree.tree
     metric = inner_tree.metric
@@ -293,11 +299,13 @@ end
 range_distance(tree::PeriodicTree, point, radius) =
     PeriodicDistance(tree, canonicalize_point(tree, point), radius, periodic_images_overlap(tree, radius))
 
-function _inrange(tree::PeriodicTree{V},
-    point::AbstractVector,
-    radius::Number,
-    idx_in_ball::IndexSink,
-    skip::F) where {V, F}
+function _inrange(
+        tree::PeriodicTree{V},
+        point::AbstractVector,
+        radius::Number,
+        idx_in_ball::IndexSink,
+        skip::F
+    ) where {V, F}
 
     inner_tree = tree.tree
     metric = inner_tree.metric

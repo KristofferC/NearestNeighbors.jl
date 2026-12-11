@@ -57,7 +57,7 @@ function Base.show(io::IO, tree::NNTree{V}) where {V}
     println(io, "  Dimensions: ", something(tree_dimension(tree), "unknown"))
     println(io, "  Element type: ", eltype(V))
     println(io, "  Metric: ", tree.metric)
-    print(io,   "  Reordered: ", tree.reordered)
+    return print(io, "  Reordered: ", tree.reordered)
 end
 
 """
@@ -142,13 +142,15 @@ end
 @inline function get_leaf_range(td::TreeData, index)
     p_index = point_index(index, td)
     n_p = n_ps(index, td)
-    return p_index:p_index + n_p - 1
+    return p_index:(p_index + n_p - 1)
 end
 
 # Store all the points in a leaf node continuously in memory in data_reordered to improve cache locality.
 # Also stores the mapping to get the index into the original data from the reordered data.
-function reorder_data!(data_reordered::Vector{V}, data::AbstractVector{V}, index::Int,
-                         indices::Vector{Int}, indices_reordered::Vector{Int}, tree_data::TreeData) where {V}
+function reorder_data!(
+        data_reordered::Vector{V}, data::AbstractVector{V}, index::Int,
+        indices::Vector{Int}, indices_reordered::Vector{Int}, tree_data::TreeData
+    ) where {V}
 
     for i in get_leaf_range(tree_data, index)
         idx = indices[i]
@@ -156,6 +158,7 @@ function reorder_data!(data_reordered::Vector{V}, data::AbstractVector{V}, index
         # Saves the inverse n
         indices_reordered[i] = idx
     end
+    return
 end
 
 # Checks the distance function and add those points that are among the k best.
@@ -163,11 +166,13 @@ end
 #
 # `dedup` is set by searches that can come across the same point more than once
 # (the periodic images of a `PeriodicTree`), see `add_neighbor!`.
-@inline function add_points_knn!(best_dists::Union{Number, AbstractVector},
-                                 best_idxs::Union{Integer, AbstractVector{<:Integer}},
-                                 tree::NNTree, index::Int, point::AbstractVector,
-                                 do_end::Bool, skip::F,
-                                 dedup::Bool, self_idx::Int=0) where {F}
+@inline function add_points_knn!(
+        best_dists::Union{Number, AbstractVector},
+        best_idxs::Union{Integer, AbstractVector{<:Integer}},
+        tree::NNTree, index::Int, point::AbstractVector,
+        do_end::Bool, skip::F,
+        dedup::Bool, self_idx::Int = 0
+    ) where {F}
     metric = tree.metric
     # Only take the square root of the distances that make it into the result
     defer_end = do_end && has_exact_eval_pow(metric)
@@ -208,8 +213,10 @@ has_exact_eval_pow(::Union{Euclidean, WeightedEuclidean}) = true
 # worst neighbor (the root of the heap).
 @inline add_neighbor!(::Integer, ::Number, idx::Int, dist, ::Bool) = idx, dist
 
-@inline function add_neighbor!(best_idxs::AbstractVector{<:Integer}, best_dists::AbstractVector,
-                               idx::Int, dist, dedup::Bool)
+@inline function add_neighbor!(
+        best_idxs::AbstractVector{<:Integer}, best_dists::AbstractVector,
+        idx::Int, dist, dedup::Bool
+    )
     if dedup
         # The point might already be a neighbor through another periodic
         # image. Keep the smallest of its distances instead of adding it twice.
@@ -228,9 +235,11 @@ end
 # Add those points in the leaf node that are within range.
 # (For the Minkowski metrics, the distance computation could stop as soon as
 # the partial sum exceeds the radius, but that would likely prevent SIMD.)
-@inline function add_points_inrange!(idx_in_ball::Union{AbstractVector{<:Integer}, IndexSink}, tree::NNTree,
-                                     index::Int, point::AbstractVector, r::Number, skip::F,
-                                     dedup::MaybeBitSet) where {F}
+@inline function add_points_inrange!(
+        idx_in_ball::Union{AbstractVector{<:Integer}, IndexSink}, tree::NNTree,
+        index::Int, point::AbstractVector, r::Number, skip::F,
+        dedup::MaybeBitSet
+    ) where {F}
     leaf_range = get_leaf_range(tree.tree_data, index)
     if idx_in_ball isa AbstractVector && dedup === nothing && length(leaf_range) <= 64
         return add_points_inrange_branchless!(idx_in_ball, tree, leaf_range, point, r, skip)
@@ -261,9 +270,11 @@ end
 # bitmask, which needs no branch per point. If any point is in range, a second
 # pass stores every index but only advances the write position past those in
 # range, again without branching.
-@inline function add_points_inrange_branchless!(idx_in_ball::AbstractVector{<:Integer}, tree::NNTree,
-                                                leaf_range::UnitRange{Int}, point::AbstractVector,
-                                                r::Number, skip::F) where {F}
+@inline function add_points_inrange_branchless!(
+        idx_in_ball::AbstractVector{<:Integer}, tree::NNTree,
+        leaf_range::UnitRange{Int}, point::AbstractVector,
+        r::Number, skip::F
+    ) where {F}
     mask = zero(UInt64)
     bit = one(UInt64)
     for z in leaf_range
@@ -286,18 +297,20 @@ end
 end
 
 function check_in_range(metric::Metric, x1, x2, r)
-    evaluate(metric, x1, x2) <= r
+    return evaluate(metric, x1, x2) <= r
 end
 
 function check_in_range(metric::MinkowskiMetric, x1, x2, r)
-    evaluate_maybe_end(metric, x1, x2, false) <= r
+    return evaluate_maybe_end(metric, x1, x2, false) <= r
 end
 
 
 # Add all points in this subtree since we have determined
 # they are all within the desired range
-function addall(tree::NNTree, index::Int, idx_in_ball::IndexSink, skip::F,
-                dedup::MaybeBitSet) where {F}
+function addall(
+        tree::NNTree, index::Int, idx_in_ball::IndexSink, skip::F,
+        dedup::MaybeBitSet
+    ) where {F}
     range = subtree_range(tree.tree_data, index)
     if skip === Returns(false) && dedup === nothing
         if idx_in_ball !== nothing

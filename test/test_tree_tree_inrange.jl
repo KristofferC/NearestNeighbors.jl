@@ -11,8 +11,8 @@ using Test
 @testset "tree-tree inrange" begin
     rng = StableRNG(12)
     data = rand(rng, 3, 30)
-    tree = KDTree(data; leafsize=6)
-    btree = BallTree(data; leafsize=6)
+    tree = KDTree(data; leafsize = 6)
+    btree = BallTree(data; leafsize = 6)
     brutree = BruteTree(data)
     radius = 0.25
 
@@ -35,7 +35,7 @@ using Test
 
     skip_idx = 1
     skip_first = x -> x == skip_idx
-    points_vec = [SVector{3,Float64}(data[:, i]) for i in 1:size(data, 2)]
+    points_vec = [SVector{3, Float64}(data[:, i]) for i in 1:size(data, 2)]
     expected_skip_raw = sorted(inrange(FilteredTree(!skip_first, tree), points_vec, radius))
     expected_skip = [i == skip_idx ? Int[] : filter(x -> x != skip_idx && x != i, expected_skip_raw[i]) for i in 1:npoints]
     actual_skip = adjacency_from_pairs(sorted(inrange_pairs(FilteredTree(!skip_first, tree), radius)), npoints)
@@ -47,7 +47,7 @@ using Test
     selfpairs = sorted(inrange_pairs(tree, radius_self))
 
     @test all(p -> p[1] < p[2], selfpairs)
-    adj_pairs = Set{Tuple{Int,Int}}()
+    adj_pairs = Set{Tuple{Int, Int}}()
     for i in eachindex(full)
         for j in full[i]
             i == j && continue

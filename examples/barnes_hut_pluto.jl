@@ -18,8 +18,8 @@ end
 
 # ╔═╡ 1931b2d2-aced-416c-bf62-a302d70a3c71
 begin
-	using Pkg
-	Pkg.activate(".")
+    using Pkg
+    Pkg.activate(".")
 end
 
 # ╔═╡ aa000003-1111-4111-8111-000000000003
@@ -63,7 +63,7 @@ md"""
 
 # ╔═╡ aa000005-1111-4111-8111-000000000005
 begin
-    const Vec2 = SVector{2,Float64}
+    const Vec2 = SVector{2, Float64}
     G::Float64 = 1.0
     DT::Float64 = 0.002    # leapfrog time step
     LEAFSIZE::Int = 24 # KDTree leaf size
@@ -81,7 +81,7 @@ begin
     # storage (via `KDTree!`) instead of allocating a fresh tree every step.
     function build_gravity_tree(positions, masses; leafsize, parallel = false, old_tree = nothing)
         tree = old_tree === nothing ? KDTree(positions; leafsize, parallel) :
-                                      KDTree!(old_tree, positions; leafsize, parallel)
+            KDTree!(old_tree, positions; leafsize, parallel)
         n_nodes = length(postorder(tree))
         node_mass = zeros(n_nodes)
         node_com = fill(zero(eltype(positions)), n_nodes)
@@ -101,8 +101,10 @@ begin
                 left, right = cs
                 m = node_mass[left.index] + node_mass[right.index]
                 node_mass[i] = m
-                node_com[i] = (node_mass[left.index] * node_com[left.index] +
-                               node_mass[right.index] * node_com[right.index]) / m
+                node_com[i] = (
+                    node_mass[left.index] * node_com[left.index] +
+                        node_mass[right.index] * node_com[right.index]
+                ) / m
             end
         end
         return tree, node_mass, node_com
@@ -119,6 +121,7 @@ begin
         for i in eachindex(pos)
             pos[i] = box_min + mod.(pos[i] - box_min, box)
         end
+        return
     end
 
     # Gravitational acceleration at point `p`, walking down from `node`.
@@ -157,7 +160,7 @@ begin
         end
         left, right = cs
         return acceleration(left, node_mass, node_com, masses, p, G, θ², ε², box) +
-               acceleration(right, node_mass, node_com, masses, p, G, θ², ε², box)
+            acceleration(right, node_mass, node_com, masses, p, G, θ², ε², box)
     end
 end
 
@@ -180,8 +183,10 @@ begin
         t::Float64
     end
 
-    function add_galaxy!(rng, pos, vel, masses; n, center, vcenter, radius,
-                         central_mass, disk_mass, spin)
+    function add_galaxy!(
+            rng, pos, vel, masses; n, center, vcenter, radius,
+            central_mass, disk_mass, spin
+        )
         push!(pos, Vec2(center))
         push!(vel, Vec2(vcenter))
         push!(masses, central_mass)
@@ -197,14 +202,17 @@ begin
             push!(vel, Vec2(vcenter) + v * tangent + 0.03v * randn(rng, Vec2))
             push!(masses, m_star)
         end
+        return
     end
 
     # `θ` and `ε` are only used for the accelerations of the very first
     # half-kick and deliberately default here instead of coming from the
     # sliders: wiring them to the sliders would make the state cell depend on
     # them, restarting the simulation on every drag.
-    function make_initial_state(; n_main, n_comp, comp_mass_frac, periodic = false,
-                                seed = 42, θ = 0.6, ε = 0.35)
+    function make_initial_state(;
+            n_main, n_comp, comp_mass_frac, periodic = false,
+            seed = 42, θ = 0.6, ε = 0.35
+        )
         rng = Xoshiro(seed)
         pos = Vec2[]
         vel = Vec2[]
@@ -239,12 +247,16 @@ begin
         v1 = -(M2 / (M1 + M2)) * v_rel
         v2 = v_rel + v1
 
-        add_galaxy!(rng, pos, vel, masses; n = n_main, center = c1, vcenter = v1,
-                    radius = main_radius, central_mass = main_central,
-                    disk_mass = main_disk, spin = +1)
-        add_galaxy!(rng, pos, vel, masses; n = n_comp, center = c2, vcenter = v2,
-                    radius = comp_radius, central_mass = comp_central,
-                    disk_mass = comp_disk, spin = +1)
+        add_galaxy!(
+            rng, pos, vel, masses; n = n_main, center = c1, vcenter = v1,
+            radius = main_radius, central_mass = main_central,
+            disk_mass = main_disk, spin = +1
+        )
+        add_galaxy!(
+            rng, pos, vel, masses; n = n_comp, center = c2, vcenter = v2,
+            radius = comp_radius, central_mass = comp_central,
+            disk_mass = comp_disk, spin = +1
+        )
 
         box = periodic ? BOX : nothing
         periodic && wrap_positions!(pos, BOX_MIN, BOX)
@@ -263,10 +275,12 @@ begin
     # kick. Bodies are independent (read-only tree, disjoint writes), so this
     # loop body is safe to run in parallel over `i`.
     function halfkick!(state, i, root, node_mass, node_com, dt, G, θ², ε², box)
-        a = acceleration(root, node_mass, node_com, state.masses,
-                         state.pos[i], G, θ², ε², box)
+        a = acceleration(
+            root, node_mass, node_com, state.masses,
+            state.pos[i], G, θ², ε², box
+        )
         state.vel[i] += 0.5dt * a
-        state.acc[i] = a
+        return state.acc[i] = a
     end
 
     # `nsubsteps` leapfrog (kick-drift-kick) steps. Returns the last tree so the
@@ -275,8 +289,10 @@ begin
     # building trees and computing forces (summed over the substeps). With
     # `threaded = true` the tree is built in parallel and the force loop is
     # spread over `Threads.nthreads()` threads.
-    function advance!(state::SimState, nsubsteps; dt, G, θ, ε, leafsize, threaded,
-                      tree = nothing, box = nothing)
+    function advance!(
+            state::SimState, nsubsteps; dt, G, θ, ε, leafsize, threaded,
+            tree = nothing, box = nothing
+        )
         t_build = 0.0
         t_force = 0.0
         θ², ε² = θ^2, ε^2
@@ -286,8 +302,10 @@ begin
             box === nothing || wrap_positions!(state.pos, BOX_MIN, box)
             t0 = time_ns()
             tree, node_mass, node_com =
-                build_gravity_tree(state.pos, state.masses; leafsize, parallel = threaded,
-                                   old_tree = tree)
+                build_gravity_tree(
+                state.pos, state.masses; leafsize, parallel = threaded,
+                old_tree = tree
+            )
             t1 = time_ns()
             root = treeroot(tree)
             if threaded
@@ -299,8 +317,8 @@ begin
                     halfkick!(state, i, root, node_mass, node_com, dt, G, θ², ε², box)
                 end
             end
-            t_build += (t1 - t0) / 1e9
-            t_force += (time_ns() - t1) / 1e9
+            t_build += (t1 - t0) / 1.0e9
+            t_force += (time_ns() - t1) / 1.0e9
             state.t += dt
         end
         return tree, t_build, t_force
@@ -318,16 +336,21 @@ function tree_cell_segments!(segs, cols, tree)
         x0, y0 = region.mins
         x1, y1 = region.maxes
         c = RGBAf(0.35, 0.85, 1.0, min(0.03 + 0.045 * depth, 0.4))
-        append!(segs, (Point2f(x0, y0), Point2f(x1, y0),
-                       Point2f(x1, y0), Point2f(x1, y1),
-                       Point2f(x1, y1), Point2f(x0, y1),
-                       Point2f(x0, y1), Point2f(x0, y0)))
+        append!(
+            segs, (
+                Point2f(x0, y0), Point2f(x1, y0),
+                Point2f(x1, y0), Point2f(x1, y1),
+                Point2f(x1, y1), Point2f(x0, y1),
+                Point2f(x0, y1), Point2f(x0, y0),
+            )
+        )
         for _ in 1:8
             push!(cols, c)
         end
         for child in children(node)
             visit(child, depth + 1)
         end
+        return
     end
     visit(treeroot(tree), 0)
     return segs, cols
@@ -392,30 +415,42 @@ begin
     cell_segs = Observable(Point2f[])
     cell_cols = Observable(RGBAf[])
 
-    space_cmap = cgrad([RGBf(0.15, 0.25, 0.7), RGBf(0.45, 0.65, 1.0),
-                        RGBf(0.95, 0.95, 0.9), RGBf(1.0, 0.8, 0.45)])
+    space_cmap = cgrad(
+        [
+            RGBf(0.15, 0.25, 0.7), RGBf(0.45, 0.65, 1.0),
+            RGBf(0.95, 0.95, 0.9), RGBf(1.0, 0.8, 0.45),
+        ]
+    )
 
     fig = Figure(size = (900, 560), backgroundcolor = :black)
-    ax = Axis(fig[1, 1], backgroundcolor = :black, aspect = DataAspect(),
-              limits = (-30, 30, -18.75, 18.75))
+    ax = Axis(
+        fig[1, 1], backgroundcolor = :black, aspect = DataAspect(),
+        limits = (-30, 30, -18.75, 18.75)
+    )
     hidedecorations!(ax)
     hidespines!(ax)
 
     linesegments!(ax, cell_segs; color = cell_cols, linewidth = 0.6)
     # stars, drawn twice: a soft halo plus a bright core
-    scatter!(ax, star_pts; color = star_speed, colormap = space_cmap,
-             colorrange = (0, 22), markersize = 7, alpha = 0.15)
-    scatter!(ax, star_pts; color = star_speed, colormap = space_cmap,
-             colorrange = (0, 22), markersize = 2)
+    scatter!(
+        ax, star_pts; color = star_speed, colormap = space_cmap,
+        colorrange = (0, 22), markersize = 7, alpha = 0.15
+    )
+    scatter!(
+        ax, star_pts; color = star_speed, colormap = space_cmap,
+        colorrange = (0, 22), markersize = 2
+    )
     scatter!(ax, core_pts; color = RGBAf(1, 1, 0.9, 0.25), markersize = 22)
     scatter!(ax, core_pts; color = RGBf(1, 1, 0.95), markersize = 6)
 
     info_label = Observable("")
     # space = :relative pins the label to the axis viewport, so it stays in the
     # corner when panning/zooming
-    text!(ax, 0.012, 0.02; text = info_label, space = :relative,
-          color = RGBAf(0.7, 0.8, 0.9, 0.55), fontsize = 13,
-          align = (:left, :bottom))
+    text!(
+        ax, 0.012, 0.02; text = info_label, space = :relative,
+        color = RGBAf(0.7, 0.8, 0.9, 0.55), fontsize = 13,
+        align = (:left, :bottom)
+    )
 
     fig
 end
@@ -452,8 +487,10 @@ begin
             while loop_gen[] == mygen
                 frame_start = time_ns()
                 tree, t_build, t_force =
-                    advance!(state, substeps; dt = DT, G, θ, ε, leafsize = LEAFSIZE,
-                             threaded, tree, box)
+                    advance!(
+                    state, substeps; dt = DT, G, θ, ε, leafsize = LEAFSIZE,
+                    threaded, tree, box
+                )
                 if show_tree
                     tree_cell_segments!(cell_segs[], cell_cols[], tree)
                 else
@@ -467,16 +504,16 @@ begin
                 core_pts[] = Point2f.(state.pos[core_mask])
 
                 if fps_last[] != 0
-                    inst = 1e9 / (frame_start - fps_last[])
+                    inst = 1.0e9 / (frame_start - fps_last[])
                     fps_ema[] = fps_ema[] == 0 ? inst : 0.9 * fps_ema[] + 0.1 * inst
                 end
                 fps_last[] = frame_start
                 fps_text = fps_ema[] > 0 ? " · $(round(fps_ema[], digits = 1)) fps" : ""
                 mode = (threaded ? "$(Threads.nthreads()) threads" : "serial") *
-                       (periodic ? " · periodic" : "")
+                    (periodic ? " · periodic" : "")
                 info_label[] = "$(length(state.pos)) bodies · θ = $θ · $mode · t = $(round(state.t, digits = 1))\n" *
-                               "tree $(round(1000t_build, digits = 1)) ms · " *
-                               "forces $(round(1000t_force, digits = 1)) ms$fps_text"
+                    "tree $(round(1000t_build, digits = 1)) ms · " *
+                    "forces $(round(1000t_force, digits = 1)) ms$fps_text"
 
                 # Frame pacing. Always yield once so other tasks (websocket
                 # sender, Pluto) get scheduled even when we're over budget.
@@ -486,7 +523,7 @@ begin
                 # last couple of milliseconds with `yield`.
                 yield()
                 budget = 1 / target_fps
-                elapsed() = (time_ns() - frame_start) / 1e9
+                elapsed() = (time_ns() - frame_start) / 1.0e9
                 if budget - elapsed() > 0.004
                     sleep(budget - elapsed() - 0.002)
                 end

@@ -16,7 +16,7 @@ shape(s::HyperSphere) = Circle(Point2f(s.center), Float32(s.r))
 
 "Draw the region of a tree node (2D only)."
 function region!(ax, region; color = :black, alpha = 0.08, linewidth = 1.5)
-    poly!(ax, shape(region); color = (color, alpha), strokecolor = color, strokewidth = linewidth)
+    return poly!(ax, shape(region); color = (color, alpha), strokecolor = color, strokewidth = linewidth)
 end
 
 "All nodes of `tree` together with their depth (root is 0)."
