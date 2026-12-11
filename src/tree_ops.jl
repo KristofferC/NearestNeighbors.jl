@@ -226,11 +226,8 @@ has_exact_eval_pow(::Union{Euclidean, WeightedEuclidean}) = true
 end
 
 # Add those points in the leaf node that are within range.
-# TODO: If we have a distance function that is incrementally increased
-# as we sum over the dimensions (like the Minkowski norms) then we could
-# stop computing the distance function as soon as we reach the desired radius.
-# This will probably prevent SIMD and other optimizations so some care is needed
-# to evaluate if it is worth it.
+# (For the Minkowski metrics, the distance computation could stop as soon as
+# the partial sum exceeds the radius, but that would likely prevent SIMD.)
 @inline function add_points_inrange!(idx_in_ball::Union{AbstractVector{<:Integer}, IndexSink}, tree::NNTree,
                                      index::Int, point::AbstractVector, r::Number, skip::F,
                                      dedup::MaybeBitSet) where {F}

@@ -17,39 +17,43 @@ end
 
 
 """
-    BallTree(data [, metric = Euclidean(); leafsize = 25, reorder = true])::BallTree
+    BallTree(data, metric = Euclidean(); leafsize = 25, reorder = true, parallel) -> BallTree
 
-Creates a `BallTree` from the data using the given `metric` and `leafsize`.
+Create a `BallTree` from the points in `data`, which recursively groups them
+into hyperspheres.
 
 # Arguments
-- `data`: Point data as a matrix of size `nd × np` or vector of vectors
-- `metric`: Distance metric to use (can be any `Metric` from Distances.jl). Default: `Euclidean()`
-- `leafsize`: Number of points at which to stop splitting the tree. Default: `25`
-- `reorder`: If `true`, reorder data to improve cache locality. Default: `true`
+- `data`: The points, as a matrix of size `nd × np` with one point per column,
+  or as a vector of points of a type with the dimension in it, like `SVector`
+- `metric`: The metric, any `Metric` from Distances.jl or a custom one. Default: `Euclidean()`
 
-# Returns
-- `balltree`: A `BallTree` instance
+# Keyword Arguments
+- `leafsize`: The number of points at which to stop splitting the tree. Default: `25`
+- `reorder`: Store a copy of the points, ordered such that the points of a
+  leaf are next to each other in memory, which makes searches faster. Default: `true`
+- `parallel`: Build the tree on multiple threads. Default: `true` if Julia
+  runs with more than one thread
 
-BallTree works with any metric. For the metrics that a `KDTree` supports, the
-`KDTree` is usually faster.
+A `BallTree` works with any metric. For the metrics that a [`KDTree`](@ref)
+supports, the `KDTree` is usually faster.
+
+See also: [`BallTree!`](@ref), [`BruteTree`](@ref).
 """
 function BallTree(data::AbstractVector{V},
                   metric::Metric = Euclidean();
                   leafsize::Int = 25,
                   reorder::Bool = true,
-                  storedata::Bool = true,
-                  reorderbuffer::Vector{V} = Vector{V}(),
-                  parallel::Bool = Threads.nthreads() > 1) where {V <: AbstractArray}
-    reorder = !isempty(reorderbuffer) || (storedata ? reorder : false)
+                  parallel::Bool = default_parallel()) where {V <: AbstractArray}
+    check_static_points(BallTree, V)
     # Bottom up creation of hyper spheres so need spheres even for leafs.
     # Use the float type since sphere centers are centroids (non-integer even for integer data)
     hyper_spheres = Vector{HyperSphere{length(V),get_T(eltype(V))}}()
     _balltree_rebuild(data, metric, hyper_spheres, Vector{Int}(),
-                      reorderbuffer, leafsize, storedata, reorder, parallel)
+                      Vector{V}(), leafsize, reorder, parallel)
 end
 
 """
-    BallTree!(old_tree::BallTree, data [, metric = old_tree.metric; leafsize, reorder, parallel]) -> balltree
+    BallTree!(old_tree::BallTree, data, metric = old_tree.metric; leafsize, reorder, parallel) -> BallTree
 
 Like [`BallTree`](@ref) but takes ownership of the internal storage of `old_tree`
 and reuses it to build the new tree, avoiding most allocations when a tree is
@@ -69,12 +73,12 @@ function BallTree!(old_tree::BallTree{V},
                    metric::Metric = old_tree.metric;
                    leafsize::Int = old_tree.tree_data.leafsize < 1 ? 25 : old_tree.tree_data.leafsize,
                    reorder::Bool = old_tree.reordered,
-                   parallel::Bool = Threads.nthreads() > 1) where {V <: AbstractArray}
+                   parallel::Bool = default_parallel()) where {V <: AbstractArray}
     check_valid(old_tree)
     old_tree.valid[] = false
     reorderbuffer = harvest_reorderbuffer(old_tree, data, reorder)
     _balltree_rebuild(data, metric, old_tree.hyper_spheres, old_tree.indices,
-                      reorderbuffer, leafsize, true, reorder, parallel)
+                      reorderbuffer, leafsize, reorder, parallel)
 end
 
 # Shared build core for `BallTree` and `BallTree!`: the caller provides the
@@ -82,7 +86,7 @@ end
 # and initializes it, builds the tree and assembles the final object.
 function _balltree_rebuild(data::AbstractVector{V}, metric::Metric,
                            hyper_spheres::Vector{<:HyperSphere}, indices::Vector{Int},
-                           reorderbuffer::Vector{V}, leafsize::Int, storedata::Bool,
+                           reorderbuffer::Vector{V}, leafsize::Int,
                            reorder::Bool, parallel::Bool) where {V}
     # Reject data containing NaNs early to avoid undefined behaviour later on.
     # (Points at infinity are allowed: they only disable pruning of the
@@ -122,33 +126,17 @@ function _balltree_rebuild(data::AbstractVector{V}, metric::Metric,
         data = data_reordered
     end
 
-    BallTree(storedata ? data : similar(data, 0), hyper_spheres, indices, metric, tree_data, reorder, Ref(true))
+    BallTree(data, hyper_spheres, indices, metric, tree_data, reorder, Ref(true))
 end
 
-function BallTree(data::AbstractVecOrMat{T},
-                  metric::Metric = Euclidean();
-                  leafsize::Int = 25,
-                  storedata::Bool = true,
-                  reorder::Bool = true,
-                  reorderbuffer::Matrix{T} = Matrix{T}(undef, 0, 0),
-                  parallel::Bool = Threads.nthreads() > 1) where {T <: Number}
-    dim = size(data, 1)
-    points = copy_svec(T, data, Val(dim))
-    if isempty(reorderbuffer)
-        reorderbuffer_points = Vector{SVector{dim,T}}()
-    else
-        size(reorderbuffer) == (dim, size(data, 2)) ||
-            throw(DimensionMismatch("reorderbuffer must have the same size as data"))
-        reorderbuffer_points = Vector{SVector{dim,T}}(undef, size(data, 2))
-    end
-    tree = BallTree(points, metric; leafsize, storedata, reorder,
-            reorderbuffer = reorderbuffer_points, parallel)
-    if !isempty(reorderbuffer)
-        for j in axes(reorderbuffer, 2), i in axes(reorderbuffer, 1)
-            reorderbuffer[i, j] = reorderbuffer_points[j][i]
-        end
-    end
-    return tree
+function BallTree(data::AbstractVecOrMat{T}, metric::Metric = Euclidean(); kwargs...) where {T <: Number}
+    return BallTree(copy_svec(T, data, Val(size(data, 1))), metric; kwargs...)
+end
+
+function BallTree(data::AbstractVecOrMat, metric::PreMetric; kwargs...)
+    metric isa Metric && throw(MethodError(BallTree, (data, metric)))
+    throw(ArgumentError("a BallTree needs a `Metric`, which satisfies the triangle inequality, " *
+                        "got the `PreMetric` $(nameof(typeof(metric))). Use a BruteTree"))
 end
 
 # Recursive function to build the tree.
@@ -476,10 +464,9 @@ function _inrange_balltree_self!(results::Vector{NTuple{2,Int}},
     return
 end
 
-function _inrange_pairs(tree::BallTree{V}, radius::Number, sortres, skip::F) where {V, F}
-    isempty(tree.data) && return NTuple{2,Int}[]
+function _inrange_pairs(tree::BallTree{V}, radius::Number, skip::F) where {V, F}
     pairs = NTuple{2,Int}[]
+    isempty(tree.data) && return pairs
     _inrange_balltree_self!(pairs, tree, 1, 1, radius, skip)
-    sortres && sort!(pairs)
     return pairs
 end

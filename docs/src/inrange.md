@@ -1,7 +1,7 @@
 # Range searches
 
 A range search finds all points in the tree within a given distance of a query
-point.
+point, including the points at exactly that distance.
 
 ```julia
 inrange(tree, points, radius) -> idxs

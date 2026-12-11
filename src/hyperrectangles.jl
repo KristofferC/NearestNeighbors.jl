@@ -9,8 +9,10 @@ Axis-aligned bounding box used by `KDTree` nodes to represent their spatial regi
 
 A point `p` is inside the rectangle if `mins[i] <= p[i] <= maxes[i]` for all dimensions `i`.
 
-A `HyperRectangle(mins, maxes)` can be passed to `inrange` and `inrangecount`
-to find the points of a tree inside it, and to `PeriodicTree` as the periodic box.
+A `HyperRectangle(mins, maxes)` can be passed to [`inrange`](@ref) and
+[`inrangecount`](@ref) to find the points of a tree inside it, and to
+[`PeriodicTree`](@ref) as the periodic box. `mins` and `maxes` must have the
+same length.
 
 # Example
 ```julia
@@ -26,7 +28,15 @@ println("Y range: [", region.mins[2], ", ", region.maxes[2], "]")
 struct HyperRectangle{V <: AbstractVector}
     mins::V
     maxes::V
+    function HyperRectangle{V}(mins, maxes) where {V <: AbstractVector}
+        length(mins) == length(maxes) || throw(DimensionMismatch(
+            "the corners of a HyperRectangle must have the same length, got $(length(mins)) and $(length(maxes))"))
+        return new{V}(mins, maxes)
+    end
 end
+
+HyperRectangle(mins::V, maxes::V) where {V <: AbstractVector} = HyperRectangle{V}(mins, maxes)
+HyperRectangle(mins::AbstractVector, maxes::AbstractVector) = HyperRectangle(promote(mins, maxes)...)
 
 """Split `hyper_rec` along `split_dim` at `split_val`, returning the left and right child rectangles."""
 @inline function split_hyperrectangle(hyper_rec::HyperRectangle, split_dim::Integer, split_val)

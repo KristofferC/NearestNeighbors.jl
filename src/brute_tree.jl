@@ -8,30 +8,32 @@ end
 @inline check_valid(tree::BruteTree) = tree.valid[] ? nothing : throw_consumed(tree)
 
 """
-    BruteTree(data [, metric = Euclidean()])::Brutetree
+    BruteTree(data, metric = Euclidean()) -> BruteTree
 
-Creates a `BruteTree` from the data using the given `metric`.
+Create a `BruteTree` from the points in `data`. It is not a tree at all: every
+search checks the distance to every point. Useful as a baseline and for small
+data sets.
 
 # Arguments
-- `data`: Point data as a matrix of size `nd × np` or vector of vectors
-- `metric`: Distance metric to use (can be any `PreMetric` from Distances.jl). Default: `Euclidean()`
+- `data`: The points, as a matrix of size `nd × np` with one point per column,
+  or as a vector of points
+- `metric`: The metric, any `PreMetric` from Distances.jl or a custom one. Default: `Euclidean()`
 
-# Returns
-- `brutetree`: A `BruteTree` instance
+The keyword arguments of the other trees (`leafsize`, `reorder`, `parallel`)
+are accepted and ignored, so that code can switch between the tree types.
 
-BruteTree performs exhaustive linear search and is useful as a baseline or for small datasets.
-Note: `leafsize` and `reorder` parameters are ignored for BruteTree.
+See also: [`BruteTree!`](@ref), [`KDTree`](@ref), [`BallTree`](@ref).
 """
 function BruteTree(data::AbstractVector{V}, metric::PreMetric = Euclidean();
-                   reorder::Bool=false, leafsize::Int=0, storedata::Bool=true, parallel::Bool=false) where {V <: AbstractVector}
+                   reorder::Bool=false, leafsize::Int=0, parallel::Bool=false) where {V <: AbstractVector}
     check_for_nan(data)
     check_metric_dimension(metric, V)
 
-    BruteTree(storedata ? Vector(data) : Vector{V}(), metric, false, Ref(true))
+    BruteTree(Vector(data), metric, false, Ref(true))
 end
 
 """
-    BruteTree!(old_tree::BruteTree, data [, metric = old_tree.metric]) -> brutetree
+    BruteTree!(old_tree::BruteTree, data, metric = old_tree.metric) -> BruteTree
 
 Like [`BruteTree`](@ref) but takes ownership of the internal storage of
 `old_tree` and reuses it, avoiding allocations when a tree is rebuilt
@@ -57,11 +59,8 @@ function BruteTree!(old_tree::BruteTree{V}, data::AbstractVector{V},
     BruteTree(buffer, metric, false, Ref(true))
 end
 
-function BruteTree(data::AbstractVecOrMat{T}, metric::PreMetric = Euclidean();
-                   reorder::Bool=false, leafsize::Int=0, storedata::Bool=true, parallel::Bool=false) where {T}
-    dim = size(data, 1)
-    BruteTree(copy_svec(T, data, Val(dim)),
-              metric, reorder = reorder, leafsize = leafsize, storedata = storedata)
+function BruteTree(data::AbstractVecOrMat{T}, metric::PreMetric = Euclidean(); kwargs...) where {T}
+    return BruteTree(copy_svec(T, data, Val(size(data, 1))), metric; kwargs...)
 end
 
 function _knn(tree::BruteTree{V},
@@ -131,7 +130,7 @@ function inrange_kernel!(tree::BruteTree,
     return count
 end
 
-function _inrange_pairs(tree::BruteTree{V}, radius::Number, sortres, skip::F) where {V, F}
+function _inrange_pairs(tree::BruteTree{V}, radius::Number, skip::F) where {V, F}
     pairs = NTuple{2,Int}[]
     for i in 1:length(tree.data)
         skip(i) && continue
@@ -143,6 +142,5 @@ function _inrange_pairs(tree::BruteTree{V}, radius::Number, sortres, skip::F) wh
             end
         end
     end
-    sortres && sort!(pairs)
     return pairs
 end
