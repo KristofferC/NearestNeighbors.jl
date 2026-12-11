@@ -114,10 +114,10 @@ end
             @test idxs isa Vector{Int32} && idxs == expected_skip[1]
         end
     end
-    # The results of a batched query do not share memory
+    # The results of a batched query do not overlap
     tree = KDTree(data)
     idxs = inrange(tree, queries, 0.5)
-    push!(idxs[1], -1)
+    idxs[1] .= -1
     @test all(>(0), idxs[2])
     @test inrange(tree, zeros(3, 0), 0.5) == Vector{Int}[]
 end
@@ -126,7 +126,7 @@ end
     points = rand(SVector{3, Float64}, 100)
     kdtree = KDTree(points)
     idxs = inrange(kdtree, view(points, 1:10), 0.1)
-    @test idxs isa Vector{Vector{Int}}
+    @test idxs isa AbstractVector{<:AbstractVector{Int}}
 end
 
 @testset "mutating" begin

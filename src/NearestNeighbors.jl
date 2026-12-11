@@ -87,6 +87,7 @@ get_tree(tree::NNTree) = tree
 include("hyperspheres.jl")
 include("hyperrectangles.jl")
 include("evaluation.jl")
+include("vector_of_vectors.jl")
 include("utilities.jl")
 include("tree_data.jl")
 include("tree_ops.jl")

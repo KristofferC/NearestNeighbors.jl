@@ -13,7 +13,9 @@ The indices are returned in no particular order.
 - `parallel`: Run the queries for several points on multiple threads. Default: `true`
 
 # Returns
-- `indices`: Vector of indices of points within the radius
+- `indices`: Vector of indices of points within the radius. For several points,
+  a vector with one entry per point, where the entries are views into one
+  contiguous array (a [`NearestNeighbors.VectorOfVectors`](@ref)).
 
 See also: `inrange!`, `inrangecount`, `inrange_pairs`.
 """
@@ -30,23 +32,23 @@ function inrange_impl(tree::NNTree,
     check_for_nan_in_points(points)
     check_radius(radius)
 
-    idxs = Vector{Vector{Int}}(undef, length(points))
-    foreach_chunk(length(points), parallel) do range
-        buffer = Int[]
-        for i in range
-            idxs[i] = inrange_point_copy!(buffer, tree, points[i], radius, sortres, skip)
-        end
+    return inrange_batch(length(points), parallel) do idxs, i
+        inrange_point_append!(idxs, tree, points[i], radius, sortres, skip)
     end
-    return idxs
 end
 
-# Collect the result for a point in `buffer`, which is reused between the
-# points of a batched query, and return a copy of it. This allocates each
-# result once at its final size instead of growing it one index at a time.
-@inline function inrange_point_copy!(buffer::Vector{Int}, tree, point, radius, sortres, skip::F) where {F}
-    empty!(buffer)
-    inrange_point!(tree, point, radius, sortres, buffer, skip)
-    return copy(buffer)
+# Append the result for one of the points of a batched query to `idxs`
+function inrange_point_append!(idxs::Vector{Int}, tree, point, radius, sortres, skip::F) where {F}
+    start = length(idxs) + 1
+    _inrange(tree, point, radius, idxs, skip)
+    inner_tree = get_tree(tree)
+    if inner_tree.reordered
+        @inbounds for j in start:length(idxs)
+            idxs[j] = inner_tree.indices[idxs[j]]
+        end
+    end
+    sortres && sort!(view(idxs, start:length(idxs)))
+    return
 end
 
 inrange_point!(tree, point, radius, sortres, idx, skip::F) where {F} = _inrange_point!(tree, point, radius, sortres, idx, skip)
@@ -147,15 +149,10 @@ function inrange_matrix(tree::NNTree{V}, points::AbstractMatrix{T}, radius::Numb
     check_for_nan_in_points(points)
     check_radius(radius)
     n_points = size(points, 2)
-    idxs = Vector{Vector{Int}}(undef, n_points)
-    foreach_chunk(n_points, parallel) do range
-        buffer = Int[]
-        for i in range
-            point = SVector{dim,T}(ntuple(j -> points[j, i], Val(dim)))
-            idxs[i] = inrange_point_copy!(buffer, tree, point, radius, sortres, skip)
-        end
+    return inrange_batch(n_points, parallel) do idxs, i
+        point = SVector{dim,T}(ntuple(j -> points[j, i], Val(dim)))
+        inrange_point_append!(idxs, tree, point, radius, sortres, skip)
     end
-    return idxs
 end
 
 """
