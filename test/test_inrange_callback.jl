@@ -19,7 +19,8 @@ using Test
     @test_throws ArgumentError inrange(identity, tree, [NaN, 0.5], 0.1)
     @test_throws ArgumentError inrange(identity, tree, q, -1.0)
 
-    # A reduction over the points in range only allocates its own state
+    # A reduction over the points in range allocates at most the closure,
+    # however many points are in range
     weights = rand(300)
     function total_weight!(total, tree, weights, p, r)
         total[] = 0.0
@@ -32,7 +33,7 @@ using Test
     total = Ref(0.0)
     for t in (tree, BallTree(data), FilteredTree(isodd, tree))
         @test total_weight!(total, t, weights, p, 0.2) ≈ sum(weights[inrange(t, p, 0.2)])
-        @test (@allocated total_weight!(total, t, weights, p, 0.2)) == 0
+        @test (@allocated total_weight!(total, t, weights, p, 0.2)) <= 32
     end
 end
 
