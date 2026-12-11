@@ -1,5 +1,6 @@
 module TestMonkeyWeighted
 isdefined(Main, :TestSetup) || @eval Main include(joinpath(@__DIR__, "..", "TestSetup.jl"))
+using ..Main.TestSetup: sorted
 using ..Main.TestSetup
 using NearestNeighbors
 using Test
@@ -18,12 +19,12 @@ using Distances: WeightedEuclidean, WeightedCityblock, WeightedMinkowski
             btree = BruteTree(data, metric)
             p = (rand(T, dim_data) .- T(0.2)) .* T(5)
             k = rand(1:12)
-            idx, dist = knn(tree, p, k, true)
-            bidx, bdist = knn(btree, p, k, true)
+            idx, dist = knn(tree, p, k)
+            bidx, bdist = knn(btree, p, k)
             @test idx == bidx
             @test dist ≈ bdist
             r = T(2.0)
-            @test inrange(tree, p, r, true) == inrange(btree, p, r, true)
+            @test sorted(inrange(tree, p, r)) == sorted(inrange(btree, p, r))
         end
     end
 end

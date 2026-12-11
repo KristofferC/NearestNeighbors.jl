@@ -1,6 +1,7 @@
 module TestTreeNan
 # Tests for KDTree, BallTree, BruteTree that reject data containing NaNs
 isdefined(Main, :TestSetup) || @eval Main include(joinpath(@__DIR__, "TestSetup.jl"))
+using ..Main.TestSetup: sorted
 using ..Main.TestSetup
 using NearestNeighbors
 using StaticArrays
@@ -46,13 +47,13 @@ end
         end
         btree = BruteTree(data)
         q = randn(dim) .* 10
-        bidx, bdist = knn(btree, q, 2, true)
+        bidx, bdist = knn(btree, q, 2)
         for TreeType in (KDTree, BallTree)
             tree = TreeType(data; leafsize = rand(1:10))
-            idx, dist = knn(tree, q, 2, true)
+            idx, dist = knn(tree, q, 2)
             @test idx == bidx
             @test dist ≈ bdist
-            @test inrange(tree, q, 15.0, true) == inrange(btree, q, 15.0, true)
+            @test sorted(inrange(tree, q, 15.0)) == sorted(inrange(btree, q, 15.0))
         end
     end
 end
@@ -115,9 +116,9 @@ end
     for Tree in (KDTree, BallTree, BruteTree), reorder in (false, true)
         tree = Tree([0.0 Inf]; reorder)
         @test knn(tree, [0.0], 1) == ([1], [0.0])
-        @test knn(tree, [0.0], 2, true) == ([1, 2], [0.0, Inf])
-        @test knn(tree, [0.0], 2, false, i -> i == 2) == ([1], [0.0])
-        @test nn(tree, [0.0], ==(1)) == (2, Inf)
+        @test knn(tree, [0.0], 2) == ([1, 2], [0.0, Inf])
+        @test knn(FilteredTree(!(i -> i == 2), tree), [0.0], 2) == ([1], [0.0])
+        @test nn(FilteredTree(!(==(1)), tree), [0.0]) == (2, Inf)
         inf_tree = Tree([Inf Inf]; reorder, leafsize=1)
         @test nn(inf_tree, [0.0])[1] in (1, 2)
         @test nn(inf_tree, [0.0])[2] == Inf
@@ -130,33 +131,33 @@ end
         @test_throws ArgumentError allnn(inf_tree)
 
         tree = Tree([0.8 0.3 Inf]; reorder, leafsize=1)
-        for skip in (Returns(false), i -> false), sortres in (false, true)
-            idx, dist = knn(tree, [0.0], 3, sortres, skip)
+        for skip in (Returns(false), i -> false)
+            idx, dist = knn(FilteredTree(!skip, tree), [0.0], 3)
             @test sort(idx) == [1, 2, 3]
             @test sort(dist) == [0.3, 0.8, Inf]
             @test dist == [0.8, 0.3, Inf][idx]
-            sortres && @test idx == [2, 1, 3]
+            @test idx == [2, 1, 3]
             idxbuf, distbuf = zeros(Int, 3), zeros(3)
-            result = knn!(idxbuf, distbuf, tree, [0.0], 3, sortres, skip)
+            result = knn!(idxbuf, distbuf, FilteredTree(!skip, tree), [0.0], 3)
             @test result[1] === idxbuf
             @test result[2] === distbuf
             @test result == (idx, dist)
             # A full result fits fixed-size buffers; a partial one cannot be
             # held and must leave both buffers at their original length
             for (ib, db) in ((zeros(Int, 3), view(zeros(3), :)), (view(zeros(Int, 3), :), zeros(3)))
-                @test knn!(ib, db, tree, [0.0], 3, sortres, skip) == (idx, dist)
-                @test_throws ArgumentError knn!(ib, db, tree, [0.0], 3, sortres, ==(3))
+                @test knn!(ib, db, FilteredTree(!skip, tree), [0.0], 3) == (idx, dist)
+                @test_throws ArgumentError knn!(ib, db, FilteredTree(!(==(3)), tree), [0.0], 3)
                 @test length(ib) == length(db) == 3
             end
         end
         for queries in (reshape([0.0], 1, :), [[0.0]])
-            @test knn(tree, queries, 3, true) == ([[2, 1, 3]], [[0.3, 0.8, Inf]])
-            @test nn(tree, queries, i -> i != 3) == ([3], [Inf])
+            @test knn(tree, queries, 3) == ([[2, 1, 3]], [[0.3, 0.8, Inf]])
+            @test nn(FilteredTree(!(i -> i != 3), tree), queries) == ([3], [Inf])
         end
         periodic = PeriodicTree(tree, [0.0], [Inf])
-        @test knn(periodic, [0.0], 3, true) == ([2, 1, 3], [0.3, 0.8, Inf])
-        @test nn(periodic, [0.0], i -> i != 3) == (3, Inf)
-        idx, dist = allknn(tree, 2, true)
+        @test knn(periodic, [0.0], 3) == ([2, 1, 3], [0.3, 0.8, Inf])
+        @test nn(FilteredTree(!(i -> i != 3), periodic), [0.0]) == (3, Inf)
+        idx, dist = allknn(tree, 2)
         @test idx[1:2] == [[2, 3], [1, 3]]
         @test sort(idx[3]) == [1, 2]
         @test dist == [[0.5, Inf], [0.5, Inf], [Inf, Inf]]
@@ -187,23 +188,23 @@ end
             eligible = [i for i in eachindex(expected_dists) if !skip(i) && !isnan(expected_dists[i])]
             ordered = sort(expected_dists[eligible])
             if isempty(eligible)
-                @test_throws ArgumentError nn(tree, q, skip)
+                @test_throws ArgumentError nn(FilteredTree(!skip, tree), q)
             else
-                idx, dist = nn(tree, q, skip)
+                idx, dist = nn(FilteredTree(!skip, tree), q)
                 @test idx in eligible
                 @test dist == first(ordered)
                 @test dist == expected_dists[idx]
             end
-            for k in (1, 3, size(data, 2)), sortres in (false, true)
-                idx, dist = knn(tree, q, k, sortres, skip)
+            for k in (1, 3, size(data, 2))
+                idx, dist = knn(FilteredTree(!skip, tree), q, k)
                 @test length(idx) == min(k, length(eligible))
                 @test all(in(eligible), idx)
                 @test allunique(idx)
                 @test dist == expected_dists[idx]
                 @test sort(dist) == ordered[1:min(k, end)]
-                sortres && @test issorted(dist)
+                @test issorted(dist)
                 idxbuf, distbuf = zeros(Int, k), zeros(k)
-                @test knn!(idxbuf, distbuf, tree, q, k, sortres, skip) == (idx, dist)
+                @test knn!(idxbuf, distbuf, FilteredTree(!skip, tree), q, k) == (idx, dist)
             end
         end
     end
@@ -213,22 +214,20 @@ end
     for Tree in (KDTree, BallTree, BruteTree), reorder in (false, true), leafsize in (1, 10)
         # The only mirror box has an infinite lower bound for this query.
         tree = PeriodicTree(Tree([1.0 2.0]; reorder, leafsize), [0.0], [Inf])
-        @test nn(tree, [-Inf], ==(1)) == (2, Inf)
+        @test nn(FilteredTree(!(==(1)), tree), [-Inf]) == (2, Inf)
         @test sort(knn(tree, [-Inf], 2)[1]) == [1, 2]
 
         # Multiple mirrors must not duplicate Inf neighbors or displace closer ones.
         data = [0.1 0.3 0.6 0.9; Inf Inf 0.0 0.0]
         tree = PeriodicTree(Tree(data; reorder, leafsize), [0.0, 0.0], [1.0, Inf])
-        idx, dist = knn(tree, [0.0, 0.0], 4, true)
+        idx, dist = knn(tree, [0.0, 0.0], 4)
         @test idx[1:2] == [4, 3]
         @test sort(idx[3:4]) == [1, 2]
         @test dist ≈ [0.1, 0.4, Inf, Inf]
-        for sortres in (false, true)
-            idx, dist = knn(tree, [0.0, 0.0], 4, sortres, i -> i == 3)
-            @test sort(idx) == [1, 2, 4]
-            @test sort(dist) ≈ [0.1, Inf, Inf]
-        end
-        @test nn(tree, [0.0, Inf], i -> i != 3) == (3, Inf)
+        idx, dist = knn(FilteredTree(!(i -> i == 3), tree), [0.0, 0.0], 4)
+        @test sort(idx) == [1, 2, 4]
+        @test dist ≈ [0.1, Inf, Inf]
+        @test nn(FilteredTree(!(i -> i != 3), tree), [0.0, Inf]) == (3, Inf)
         idx, dist = allnn(tree)
         @test all(i -> idx[i] != i, eachindex(idx))
         @test dist ≈ [Inf, Inf, 0.3, 0.3]

@@ -1,5 +1,6 @@
 module TestDatafreetree
 isdefined(Main, :TestSetup) || @eval Main include(joinpath(@__DIR__, "TestSetup.jl"))
+using ..Main.TestSetup: sorted
 using ..Main.TestSetup
 using NearestNeighbors
 using Test
@@ -46,8 +47,8 @@ end
             end
             @test buffer == data[:, tree.indices]
             reference = BruteTree(data)
-            @test knn(tree, T[1, 2], 3, true) == knn(reference, T[1, 2], 3, true)
-            @test inrange(tree, T[1, 2], T(4), true) == inrange(reference, T[1, 2], T(4), true)
+            @test knn(tree, T[1, 2], 3) == knn(reference, T[1, 2], 3)
+            @test sorted(inrange(tree, T[1, 2], T(4))) == sorted(inrange(reference, T[1, 2], T(4)))
         end
         @test_throws DimensionMismatch Tree(data; reorderbuffer=zeros(T, 1, 8))
     end

@@ -5,15 +5,19 @@ function check_k(tree, k)
 end
 
 """
-    allnn(tree::NNTree [, skip=always_false]) -> indices, distances
+    allnn(tree::NNTree) -> indices, distances
 
 Compute the nearest neighbor for every point stored in `tree`, excluding each
 point itself. Returns two vectors of length `npoints` containing the neighbor
 index and distance for each point.
 Infinite distances are allowed; candidates with `NaN` distances are excluded.
 Throws `ArgumentError` if any point has no eligible neighbor.
+
+Not supported for a [`FilteredTree`](@ref).
 """
-function allnn(tree::NNTree{V}, skip::F=Returns(false)) where {V, F<:Function}
+allnn(tree::NNTree) = allnn_impl(tree, Returns(false))
+
+function allnn_impl(tree::NNTree{V}, skip::F) where {V, F}
     check_valid(tree)
     inner_tree = get_tree(tree)
     n_points = length(inner_tree.data)
@@ -35,15 +39,19 @@ function allnn(tree::NNTree{V}, skip::F=Returns(false)) where {V, F<:Function}
 end
 
 """
-    allknn(tree::NNTree, k [, sortres=false, skip=always_false]) -> indices, distances
+    allknn(tree::NNTree, k) -> indices, distances
 
 Compute up to `k` nearest neighbors for every point stored in `tree`, excluding
 each point itself. Returns two vectors of length `npoints`, each containing a
 vector of at most `k` neighbor indices and distances, respectively. Infinite
-distances are allowed; skipped candidates and `NaN` distances are excluded. Set
-`sortres=true` to order neighbors by distance.
+distances are allowed; skipped candidates and `NaN` distances are excluded. The
+neighbors are sorted by distance, closest first.
+
+Not supported for a [`FilteredTree`](@ref).
 """
-function allknn(tree::NNTree{V}, k::Int, sortres=false, skip::F=Returns(false)) where {V, F<:Function}
+allknn(tree::NNTree, k::Int) = allknn_impl(tree, k, true, Returns(false))
+
+function allknn_impl(tree::NNTree{V}, k::Int, sortres::Bool, skip::F) where {V, F}
     check_valid(tree)
     inner_tree = get_tree(tree)
     n_points = length(inner_tree.data)
@@ -63,10 +71,10 @@ function allknn(tree::NNTree{V}, k::Int, sortres=false, skip::F=Returns(false)) 
 end
 
 """
-    knn(tree::NNTree, points, k [, skip=always_false]) -> indices, distances
+    knn(tree::NNTree, points, k) -> indices, distances
 
 Performs a lookup of the `k` nearest neighbors to the `points` from the data
-in the `tree`.
+in the `tree`. The neighbors are sorted by distance, closest first.
 
 Returns at most `k` neighbors that were not skipped and whose distances are not
 `NaN`. Infinite distances are allowed.
@@ -77,15 +85,19 @@ exist, both vectors are empty.
 - `tree`: The tree instance
 - `points`: Query point(s) - can be a vector (single point), matrix (multiple points), or vector of vectors
 - `k`: Maximum number of nearest neighbors to find (between zero and the number of stored points)
-- `skip`: Optional predicate function to skip points based on their index (default: `always_false`)
 
 # Returns
 - `indices`: Indices of the k nearest neighbors
 - `distances`: Distances to the k nearest neighbors
 
+To search among a subset of the points, wrap the tree in a [`FilteredTree`](@ref).
+
 See also: `knn!`, `nn`.
 """
-function knn(tree::NNTree{V}, points::AbstractVector{T}, k::Int, sortres=false, skip::F=Returns(false)) where {V, T <: AbstractVector, F<:Function}
+@inline knn(tree::NNTree, points::AbstractVecOrMat, k::Int) =
+    knn_impl(base_tree(tree), points, k, true, skip_predicate(tree))
+
+function knn_impl(tree::NNTree{V}, points::AbstractVector{T}, k::Int, sortres::Bool, skip::F) where {V, T <: AbstractVector, F}
     check_input(tree, points)
     check_for_nan_in_points(points)
     check_k(tree, k)
@@ -202,7 +214,7 @@ end
     "found only $n_found of the $k requested neighbors; `idxs` and `dists` must support `resize!` to hold a partial result"))
 
 """
-    knn!(idxs, dists, tree, point, k [, skip=always_false])
+    knn!(idxs, dists, tree, point, k)
 
 Same functionality as `knn` but stores the results in the input vectors `idxs` and `dists`.
 Useful to avoid allocations or specify the element type of the output vectors.
@@ -217,11 +229,13 @@ found; they must support `resize!` in that case.
 - `tree`: The tree instance
 - `point`: Query point
 - `k`: Number of nearest neighbors to find
-- `skip`: Optional predicate function to skip points based on their index (default: `always_false`)
 
 See also: `knn`, `nn`.
 """
-function knn!(idxs::AbstractVector{<:Integer}, dists::AbstractVector, tree::NNTree{V}, point::AbstractVector{T}, k::Int, sortres=false, skip::F=Returns(false)) where {V, T <: Number, F<:Function}
+@inline knn!(idxs::AbstractVector{<:Integer}, dists::AbstractVector, tree::NNTree, point::AbstractVector{<:Number}, k::Int) =
+    knn_impl!(idxs, dists, base_tree(tree), point, k, true, skip_predicate(tree))
+
+function knn_impl!(idxs::AbstractVector{<:Integer}, dists::AbstractVector, tree::NNTree{V}, point::AbstractVector{T}, k::Int, sortres::Bool, skip::F) where {V, T <: Number, F}
     check_input(tree, point)
     check_for_nan_in_points(point)
     check_k(tree, k)
@@ -232,18 +246,18 @@ function knn!(idxs::AbstractVector{<:Integer}, dists::AbstractVector, tree::NNTr
     return idxs, dists
 end
 
-function knn(tree::NNTree{V}, point::AbstractVector{T}, k::Int, sortres=false, skip::F=Returns(false)) where {V, T <: Number, F<:Function}
+function knn_impl(tree::NNTree{V}, point::AbstractVector{T}, k::Int, sortres::Bool, skip::F) where {V, T <: Number, F}
     idx = Vector{Int}(undef, k)
     dist = Vector{get_T(eltype(V))}(undef, k)
-    return knn!(idx, dist, tree, point, k, sortres, skip)
+    return knn_impl!(idx, dist, tree, point, k, sortres, skip)
 end
 
-function knn(tree::NNTree{V}, points::AbstractMatrix{T}, k::Int, sortres=false, skip::F=Returns(false)) where {V, T <: Number, F<:Function}
+function knn_impl(tree::NNTree{V}, points::AbstractMatrix{T}, k::Int, sortres::Bool, skip::F) where {V, T <: Number, F}
     dim = size(points, 1)
     knn_matrix(tree, points, k, Val(dim), sortres, skip)
 end
 
-function knn_matrix(tree::NNTree{V}, points::AbstractMatrix{T}, k::Int, ::Val{dim}, sortres=false, skip::F=Returns(false)) where {V, T <: Number, dim, F<:Function}
+function knn_matrix(tree::NNTree{V}, points::AbstractMatrix{T}, k::Int, ::Val{dim}, sortres::Bool, skip::F) where {V, T <: Number, dim, F}
     # TODO: DRY with knn for AbstractVector
     check_input(tree, points)
     check_for_nan_in_points(points)
@@ -260,18 +274,16 @@ function knn_matrix(tree::NNTree{V}, points::AbstractMatrix{T}, k::Int, ::Val{di
 end
 
 """
-    nn(tree::NNTree, point [, skip]) -> index, distance
-    nn(tree::NNTree, points [, skip]) -> indices, distances
+    nn(tree::NNTree, point) -> index, distance
+    nn(tree::NNTree, points) -> indices, distances
 
 Performs a lookup of the single nearest neighbor to the `point(s)` from the data.
 Infinite distances are allowed; candidates with `NaN` distances are excluded.
-Throws `ArgumentError` if a query has no eligible neighbor after applying the
-skip predicate.
+Throws `ArgumentError` if a query has no eligible neighbor.
 
 # Arguments
 - `tree`: The tree instance
 - `point(s)`: Query point(s) - can be a vector (single point), matrix (multiple points), or vector of vectors
-- `skip`: Optional predicate function to skip points based on their index (default: `always_false`)
 
 # Returns
 - For single point: `index` and `distance` of the nearest neighbor
@@ -279,7 +291,9 @@ skip predicate.
 
 See also: `knn`.
 """
-function nn(tree::NNTree{V}, point::AbstractVector{T}, skip::F=Returns(false)) where {V, T <: Number, F <: Function}
+@inline nn(tree::NNTree, points::AbstractVecOrMat) = nn_impl(base_tree(tree), points, skip_predicate(tree))
+
+function nn_impl(tree::NNTree{V}, point::AbstractVector{T}, skip::F) where {V, T <: Number, F}
     check_input(tree, point)
     check_for_nan_in_points(point)
     check_k(tree, 1)
@@ -305,7 +319,7 @@ function nn_point(tree::NNTree, point, skip::F) where {F}
     return final_idx, best_dist
 end
 
-function nn(tree::NNTree{V}, points::AbstractVector{T}, skip::F=Returns(false)) where {V, T <: AbstractVector, F <: Function}
+function nn_impl(tree::NNTree{V}, points::AbstractVector{T}, skip::F) where {V, T <: AbstractVector, F}
     check_input(tree, points)
     check_for_nan_in_points(points)
     check_k(tree, 1)
@@ -317,7 +331,7 @@ function nn(tree::NNTree{V}, points::AbstractVector{T}, skip::F=Returns(false)) 
     return idxs, dists
 end
 
-function nn(tree::NNTree, points::AbstractMatrix{<:Number}, skip::F=Returns(false)) where {F <: Function}
+function nn_impl(tree::NNTree, points::AbstractMatrix{<:Number}, skip::F) where {F}
     return nn_matrix(tree, points, Val(size(points, 1)), skip)
 end
 

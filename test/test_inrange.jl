@@ -1,6 +1,7 @@
 module TestInrange
 # Does not test leafsize
 isdefined(Main, :TestSetup) || @eval Main include(joinpath(@__DIR__, "TestSetup.jl"))
+using ..Main.TestSetup: sorted
 using ..Main.TestSetup: trees_with_brute
 using NearestNeighbors
 using StaticArrays
@@ -14,24 +15,24 @@ using Distances: Euclidean
                 tree = TreeType(data, metric; leafsize=2)
                 dosort = true
 
-                idxs = inrange(tree, [1.1, 1.1, 1.1], 0.2, dosort)
+                idxs = sorted(inrange(tree, [1.1, 1.1, 1.1], 0.2))
                 @test idxs == [8] # Only corner 8 at least 0.2 distance away from [1.1, 1.1, 1.1]
                 counts = inrangecount(tree, [1.1, 1.1, 1.1], 0.2)
                 @test counts == 1
 
-                idxs = inrange(tree, [0.0, 0.0, 0.5], 0.6, dosort)
+                idxs = sorted(inrange(tree, [0.0, 0.0, 0.5], 0.6))
                 @test idxs == [1, 2] # Corner 1 and 2 at least 0.6 distance away from [0.0, 0.0, 0.5]
                 counts = inrangecount(tree, [0.0, 0.0, 0.5], 0.6)
                 @test counts == 2
 
-                idxs = inrange(tree, [0, 0, 0], 0.6, dosort)
+                idxs = sorted(inrange(tree, [0, 0, 0], 0.6))
                 @test idxs == [1]
                 counts = inrangecount(tree, [0, 0, 0], 0.6)
                 @test counts == 1
 
                 X = [0.0 0.0; 0.0 0.0; 0.5 0.0]
-                idxs1 = inrange(tree, X, 0.6, dosort)
-                idxs2 = inrange(tree, view(X,:,1:2), 0.6, dosort)
+                idxs1 = sorted(inrange(tree, X, 0.6))
+                idxs2 = sorted(inrange(tree, view(X,:,1:2), 0.6))
                 @test idxs1 == idxs2
                 @test idxs1[1] == [1,2]
                 @test idxs1[2] == [1]
@@ -40,23 +41,23 @@ using Distances: Euclidean
                 @test counts1 == counts2
                 @test counts1 == [2, 1]
 
-                idxs = inrange(tree, [SVector{3,Float64}(0.0, 0.0, 0.5), SVector{3,Float64}(0.0, 0.0, 0.0)], 0.6, dosort)
+                idxs = sorted(inrange(tree, [SVector{3,Float64}(0.0, 0.0, 0.5), SVector{3,Float64}(0.0, 0.0, 0.0)], 0.6))
                 @test idxs[1] == [1,2]
                 @test idxs[2] == [1]
                 counts = inrangecount(tree, [SVector{3,Float64}(0.0, 0.0, 0.5), SVector{3,Float64}(0.0, 0.0, 0.0)], 0.6)
                 @test counts == [2, 1]
 
-                idxs = inrange(tree, [0.33333333333, 0.33333333333, 0.33333333333], 1, dosort)
+                idxs = sorted(inrange(tree, [0.33333333333, 0.33333333333, 0.33333333333], 1))
                 @test idxs == [1, 2, 3, 5]
                 counts = inrangecount(tree, [0.33333333333, 0.33333333333, 0.33333333333], 1)
                 @test counts == 4
 
-                idxs = inrange(tree, [0.5, 0.5, 0.5], 0.2, dosort)
+                idxs = sorted(inrange(tree, [0.5, 0.5, 0.5], 0.2))
                 @test idxs == []
                 counts = inrangecount(tree, [0.5, 0.5, 0.5], 0.2)
                 @test counts == 0
 
-                idxs = inrange(tree, [0.5, 0.5, 0.5], 1.0, dosort)
+                idxs = sorted(inrange(tree, [0.5, 0.5, 0.5], 1.0))
                 @test idxs == [1, 2, 3, 4, 5, 6, 7, 8]
                 counts = inrangecount(tree, [0.5, 0.5, 0.5], 1.0)
                 @test counts == 8
@@ -96,20 +97,20 @@ end
         tree = TreeType(data; leafsize, reorder)
         brute = BruteTree(data)
         for radius in (0.0, 0.1, 0.3, 0.7, 2.0)
-            expected = [inrange(brute, queries[:, i], radius, true) for i in 1:20]
-            @test inrange(tree, queries, radius, true) == expected
-            @test inrange(tree, query_vecs, radius, true) == expected
+            expected = [sorted(inrange(brute, queries[:, i], radius)) for i in 1:20]
+            @test sorted(inrange(tree, queries, radius)) == expected
+            @test sorted(inrange(tree, query_vecs, radius)) == expected
             @test sort!.(inrange(tree, queries, radius)) == expected
             @test inrangecount(tree, queries, radius) == length.(expected)
             # `skip` is supported for all kinds of query points
             expected_skip = [filter(!skip, x) for x in expected]
-            @test inrange(tree, queries, radius, true, skip) == expected_skip
-            @test inrange(tree, query_vecs, radius, true, skip) == expected_skip
-            @test [inrange(tree, q, radius, true, skip) for q in query_vecs] == expected_skip
-            @test inrangecount(tree, queries, radius, skip) == length.(expected_skip)
-            @test all(isempty, inrange(tree, queries, radius, false, Returns(true)))
+            @test sorted(inrange(FilteredTree(!skip, tree), queries, radius)) == expected_skip
+            @test sorted(inrange(FilteredTree(!skip, tree), query_vecs, radius)) == expected_skip
+            @test [sorted(inrange(FilteredTree(!skip, tree), q, radius)) for q in query_vecs] == expected_skip
+            @test inrangecount(FilteredTree(!skip, tree), queries, radius) == length.(expected_skip)
+            @test all(isempty, inrange(FilteredTree(!(Returns(true)), tree), queries, radius))
             # Results are appended in the element type of the given vector
-            idxs = inrange!(Int32[], tree, query_vecs[1], radius, true, skip)
+            idxs = sorted(inrange!(Int32[], FilteredTree(!skip, tree), query_vecs[1], radius))
             @test idxs isa Vector{Int32} && idxs == expected_skip[1]
         end
     end

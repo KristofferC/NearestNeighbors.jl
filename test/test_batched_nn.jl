@@ -8,20 +8,20 @@ using NearestNeighbors, StaticArrays, Test
         periodic = PeriodicTree(tree, zeros(T, 2), ones(T, 2))
         queries = [0.12 0.7 0.91; 0.21 0.6 0.05]
         for t in (tree, periodic), skip in (Returns(false), ==(1))
-            expected = [nn(t, q, skip) for q in eachcol(queries)]
+            expected = [nn(FilteredTree(!skip, t), q) for q in eachcol(queries)]
             for points in (queries, view(queries, :, :), collect.(eachcol(queries)), SVector{2}.(eachcol(queries)))
-                idx, dist = nn(t, points, skip)
+                idx, dist = nn(FilteredTree(!skip, t), points)
                 @test idx == first.(expected)
                 @test dist ≈ T.(last.(expected))
                 @test eltype(dist) === T
             end
-            @test nn(t, zeros(2, 0), skip) == (Int[], T[])
-            @test nn(t, SVector{2,Float64}[], skip) == (Int[], T[])
-            @test_throws ArgumentError nn(t, queries, Returns(true))
-            @test_throws ArgumentError nn(t, collect.(eachcol(queries)), Returns(true))
-            @test_throws ArgumentError nn(t, zeros(3, 2), skip)
-            @test_throws ArgumentError nn(t, [[0.0, 0.0], [0.0]], skip)
-            @test_throws ArgumentError nn(t, [NaN 0.0; 0.0 0.0], skip)
+            @test nn(FilteredTree(!skip, t), zeros(2, 0)) == (Int[], T[])
+            @test nn(FilteredTree(!skip, t), SVector{2,Float64}[]) == (Int[], T[])
+            @test_throws ArgumentError nn(FilteredTree(!(Returns(true)), t), queries)
+            @test_throws ArgumentError nn(FilteredTree(!(Returns(true)), t), collect.(eachcol(queries)))
+            @test_throws ArgumentError nn(FilteredTree(!skip, t), zeros(3, 2))
+            @test_throws ArgumentError nn(FilteredTree(!skip, t), [[0.0, 0.0], [0.0]])
+            @test_throws ArgumentError nn(FilteredTree(!skip, t), [NaN 0.0; 0.0 0.0])
         end
     end
 end

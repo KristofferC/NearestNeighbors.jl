@@ -278,7 +278,7 @@ function _inrange(
         tree::KDTree,
         point::AbstractVector,
         radius::Number,
-        idx_in_ball::Union{Nothing, Vector{<:Integer}},
+        idx_in_ball::IndexSink,
         skip::F,
         dedup::MaybeBitSet = nothing) where {F}
     M = tree.metric
@@ -302,7 +302,7 @@ function inrange_kernel!(
         index::Int,
         point::AbstractVector,
         r::Number,
-        idx_in_ball::Union{Nothing, Vector{<:Integer}},
+        idx_in_ball::IndexSink,
         hyper_rec::HyperRectangle,
         min_dist,
         max_dist,

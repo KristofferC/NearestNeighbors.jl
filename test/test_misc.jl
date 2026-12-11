@@ -1,5 +1,6 @@
 module TestMisc
 isdefined(Main, :TestSetup) || @eval Main include(joinpath(@__DIR__, "TestSetup.jl"))
+using ..Main.TestSetup: sorted
 using ..Main.TestSetup
 using NearestNeighbors
 using NearestNeighbors: HyperRectangle, get_min_distance_no_end, get_max_distance_no_end
@@ -21,7 +22,7 @@ end
     pred = PeriodicEuclidean([Inf, 2.5])
     l = [0.0 0.0; 0.0 2.5]
     S = BallTree(l, pred)
-    @test inrange(S,[0.0,0.0], 1e-2, true) == [1, 2]
+    @test sorted(inrange(S,[0.0,0.0], 1e-2)) == [1, 2]
 end
 
 @testset "hyperrectangle" begin
@@ -139,10 +140,10 @@ end
             # The squared distances are whole multiples of the squared
             # resolution, which these radii stay clear of
             for radius in (6.5, 25.5, 100.5) .* resolution
-                @test inrange(tree, queries, radius, true) == inrange(brute, queries, radius, true)
+                @test sorted(inrange(tree, queries, radius)) == sorted(inrange(brute, queries, radius))
                 @test inrangecount(tree, queries, radius) == inrangecount(brute, queries, radius)
             end
-            @test knn(tree, queries, 5, true)[2] == knn(brute, queries, 5, true)[2]
+            @test knn(tree, queries, 5)[2] == knn(brute, queries, 5)[2]
             @test nn(tree, queries)[2] == nn(brute, queries)[2]
         end
     end
@@ -159,8 +160,8 @@ end
                 threaded = T(data, metric; leafsize = 5, reorder, parallel = true)
                 @test serial.indices == threaded.indices
                 q = rand(3)
-                @test knn(serial, q, 5, true) == knn(threaded, q, 5, true)
-                @test inrange(serial, q, 0.3, true) == inrange(threaded, q, 0.3, true)
+                @test knn(serial, q, 5) == knn(threaded, q, 5)
+                @test sorted(inrange(serial, q, 0.3)) == sorted(inrange(threaded, q, 0.3))
             end
         end
     end
@@ -173,8 +174,8 @@ end
     for T in trees
         tree = T(data)
         q = SVector(5 * 10^8, 5 * 10^8)
-        @test knn(tree, q, 5, true) == knn(btree, q, 5, true)
-        @test inrange(tree, q, 3 * 10^8, true) == inrange(btree, q, 3 * 10^8, true)
+        @test knn(tree, q, 5) == knn(btree, q, 5)
+        @test sorted(inrange(tree, q, 3 * 10^8)) == sorted(inrange(btree, q, 3 * 10^8))
     end
 
     # Integer matrix input (issues #13, #196)
@@ -183,8 +184,8 @@ end
     for T in trees
         tree = T(data_mat)
         q = rand(2) .* 10^9
-        idx, dist = knn(tree, q, 5, true)
-        bidx, bdist = knn(btree_mat, q, 5, true)
+        idx, dist = knn(tree, q, 5)
+        bidx, bdist = knn(btree_mat, q, 5)
         @test idx == bidx
         @test dist ≈ bdist
     end
@@ -193,7 +194,7 @@ end
     data_h = rand(1:4, 10, 100)
     bh = BallTree(data_h, Hamming())
     bth = BruteTree(data_h, Hamming())
-    @test knn(bh, data_h[:, 1], 3, true)[2] == knn(bth, data_h[:, 1], 3, true)[2]
+    @test knn(bh, data_h[:, 1], 3)[2] == knn(bth, data_h[:, 1], 3)[2]
     @test inrangecount(bh, data_h[:, 1], 3) == inrangecount(bth, data_h[:, 1], 3)
 end
 
@@ -203,13 +204,13 @@ end
     for T in trees_with_brute
         tree = T(data)
         points = [rand(3) for _ in 1:5]
-        idxs, dists = knn(tree, points, 2, true)
-        idxs_s, dists_s = knn(tree, SVector{3}.(points), 2, true)
+        idxs, dists = knn(tree, points, 2)
+        idxs_s, dists_s = knn(tree, SVector{3}.(points), 2)
         @test idxs == idxs_s
         # SIMD accumulation order differs between Vector and SVector points,
         # so distances can differ by an ulp
         @test all(dists .≈ dists_s)
-        @test inrange(tree, points, 0.3, true) == inrange(tree, SVector{3}.(points), 0.3, true)
+        @test sorted(inrange(tree, points, 0.3)) == sorted(inrange(tree, SVector{3}.(points), 0.3))
         # Dimension mismatch is caught per point
         @test_throws ArgumentError knn(tree, [rand(3), rand(2)], 2)
     end
@@ -225,13 +226,13 @@ end
     Q = rand(3, 5)
 
     @test nn(tree, data[5]) == (5, 0.0)
-    idxs, dists = knn(tree, q, 3, true)
-    idxs_s, dists_s = knn(stree, q, 3, true)
+    idxs, dists = knn(tree, q, 3)
+    idxs_s, dists_s = knn(stree, q, 3)
     @test idxs == idxs_s
     @test dists ≈ dists_s
-    @test knn(tree, Q, 2, true)[1] == knn(stree, Q, 2, true)[1]
-    @test inrange(tree, q, 0.5, true) == inrange(stree, q, 0.5, true)
-    @test inrange(tree, Q, 0.5, true) == inrange(stree, Q, 0.5, true)
+    @test knn(tree, Q, 2)[1] == knn(stree, Q, 2)[1]
+    @test sorted(inrange(tree, q, 0.5)) == sorted(inrange(stree, q, 0.5))
+    @test sorted(inrange(tree, Q, 0.5)) == sorted(inrange(stree, Q, 0.5))
     @test inrangecount(tree, q, 0.5) == inrangecount(stree, q, 0.5)
     @test allnn(tree)[1] == allnn(stree)[1]
     @test allknn(tree, 3)[1] == allknn(stree, 3)[1]
@@ -251,10 +252,10 @@ end
     for T in trees_with_brute
         tree = T(data)
         q = rand(2)
-        idxs64, dists64 = knn(tree, q, 3, true)
+        idxs64, dists64 = knn(tree, q, 3)
         idxs32 = zeros(Int32, 3)
         dists32 = zeros(Float32, 3)
-        knn!(idxs32, dists32, tree, q, 3, true)
+        knn!(idxs32, dists32, tree, q, 3)
         @test idxs32 == idxs64
         @test dists32 ≈ Float32.(dists64)
     end
@@ -270,8 +271,8 @@ end
     ibuf = t1.indices
     t2 = T!(t1, v2)
     ref = T(v2; leafsize = 10) # leafsize is inherited from the old tree
-    @test knn(t2, q, 5, true) == knn(ref, q, 5, true)
-    @test inrange(t2, q, 0.3, true) == inrange(ref, q, 0.3, true)
+    @test knn(t2, q, 5) == knn(ref, q, 5)
+    @test sorted(inrange(t2, q, 0.3)) == sorted(inrange(ref, q, 0.3))
     @test t2.data === buf # storage was actually reused
     @test t2.indices === ibuf
     @test t2.tree_data.leafsize == 10
@@ -289,7 +290,7 @@ end
 
     # Rebuilding with more points grows the buffers
     t3 = T!(t2, v1)
-    @test knn(t3, q, 5, true) == knn(T(v1; leafsize = 10), q, 5, true)
+    @test knn(t3, q, 5) == knn(T(v1; leafsize = 10), q, 5)
 
     # A PeriodicTree wrapping a consumed tree also throws on queries
     pdata = [rand(SVector{3,Float64}) for _ in 1:50]
@@ -305,7 +306,7 @@ end
     t4 = T(v1; reorder = false, leafsize = 10)
     t5 = T!(t4, v2)
     @test !t5.reordered && t5.data === v2
-    @test knn(t5, q, 5, true) == knn(T(v2; reorder = false, leafsize = 10), q, 5, true)
+    @test knn(t5, q, 5) == knn(T(v2; reorder = false, leafsize = 10), q, 5)
 end
 
 @testset "rebuilding constructors (BruteTree!)" begin
@@ -317,7 +318,7 @@ end
     buf = b1.data
     b2 = BruteTree!(b1, v2)
     @test b2.data === buf
-    @test knn(b2, q, 3, true) == knn(BruteTree(v2), q, 3, true)
+    @test knn(b2, q, 3) == knn(BruteTree(v2), q, 3)
     @test_throws ArgumentError knn(b1, q, 1)
     @test_throws ArgumentError BruteTree!(b1, v2)
     @test occursin("invalid", sprint(show, b1))
@@ -325,17 +326,16 @@ end
     # BruteTree just copies the data, so rebuilding from the tree's own
     # storage is fine
     b3 = BruteTree!(b2, b2.data)
-    @test knn(b3, q, 3, true) == knn(BruteTree(v2), q, 3, true)
+    @test knn(b3, q, 3) == knn(BruteTree(v2), q, 3)
 end
 
 @testset "skip all points" begin
     data = rand(2, 20)
     for T in trees_with_brute
         tree = T(data)
-        @test_throws ArgumentError nn(tree, rand(2), Returns(true))
-        @test_throws ArgumentError allnn(tree, Returns(true))
+        @test_throws ArgumentError nn(FilteredTree(!(Returns(true)), tree), rand(2))
         # knn returns fewer than k results when everything is skipped
-        idxs, dists = knn(tree, rand(2), 3, true, Returns(true))
+        idxs, dists = knn(FilteredTree(!(Returns(true)), tree), rand(2), 3)
         @test isempty(idxs) && isempty(dists)
     end
 end

@@ -1,5 +1,6 @@
 module TestPeriodic
 isdefined(Main, :TestSetup) || @eval Main include(joinpath(@__DIR__, "TestSetup.jl"))
+using ..Main.TestSetup: sorted
 
 using Test
 using NearestNeighbors, StaticArrays, Distances, CellListMap, StableRNGs
@@ -26,10 +27,10 @@ function test_periodic_euclidean_against_brute_inrange(pkdtree, pballtree, pbrut
 end
 
 function test_periodic_euclidean_against_brute_knn(pkdtree, pballtree, pbrutetree, btree, point, k)
-    idx_btree, dists_btree = knn(btree, point, k, true)
-    idx_pkdtree, dists_pkdtree = knn(pkdtree, point, k, true)
-    idx_pballtree, dists_pballtree = knn(pballtree, point, k, true)
-    idx_pbrutetree, dists_pbrutetree = knn(pbrutetree, point, k, true)
+    idx_btree, dists_btree = knn(btree, point, k)
+    idx_pkdtree, dists_pkdtree = knn(pkdtree, point, k)
+    idx_pballtree, dists_pballtree = knn(pballtree, point, k)
+    idx_pbrutetree, dists_pbrutetree = knn(pbrutetree, point, k)
 
     # The key requirement: distances should be equal (this is the main correctness test)
     @test dists_btree ≈ dists_pkdtree ≈ dists_pballtree ≈ dists_pbrutetree
@@ -113,8 +114,8 @@ end
     for query_point in test_points
         # Test KNN
         for k in 1:length(data)
-            idx_btree, dists_btree = knn(btree, query_point, k, true)
-            idx_ptree, dists_ptree = knn(ptree, query_point, k, true)
+            idx_btree, dists_btree = knn(btree, query_point, k)
+            idx_ptree, dists_ptree = knn(ptree, query_point, k)
 
             # Distances should match (main correctness test)
             @test dists_btree ≈ dists_ptree
@@ -153,8 +154,8 @@ end
 
     for query_point in test_points1
         for k in (1, length(data1))
-            idx_btree, dists_btree = knn(btree1, query_point, k, true)
-            idx_ptree, dists_ptree = knn(ptree1, query_point, k, true)
+            idx_btree, dists_btree = knn(btree1, query_point, k)
+            idx_ptree, dists_ptree = knn(ptree1, query_point, k)
             @test dists_btree ≈ dists_ptree
         end
 
@@ -184,8 +185,8 @@ end
 
     for query_point in test_points2
         for k in (1, length(data2))
-            idx_btree, dists_btree = knn(btree2, query_point, k, true)
-            idx_ptree, dists_ptree = knn(ptree2, query_point, k, true)
+            idx_btree, dists_btree = knn(btree2, query_point, k)
+            idx_ptree, dists_ptree = knn(ptree2, query_point, k)
             @test dists_btree ≈ dists_ptree
         end
 
@@ -214,8 +215,8 @@ end
 
     for query_point in test_points3
         for k in (1, length(data3))
-            idx_btree, dists_btree = knn(btree3, query_point, k, true)
-            idx_ptree, dists_ptree = knn(ptree3, query_point, k, true)
+            idx_btree, dists_btree = knn(btree3, query_point, k)
+            idx_ptree, dists_ptree = knn(ptree3, query_point, k)
             @test dists_btree ≈ dists_ptree
         end
 
@@ -403,10 +404,10 @@ end
         for radius in (0.24, 0.25, 0.49, 0.5, 0.51, 0.75, 1.0, 2.5), q in 0.0:0.125:1.0
             dists = [min(abs(x - q), 1 - abs(x - q)) for x in vec(data)]
             expected = findall(<=(radius), dists)
-            @test inrange(tree, [q], radius, true) == expected
+            @test sorted(inrange(tree, [q], radius)) == expected
             @test inrangecount(tree, [q], radius) == length(expected)
-            @test inrange(tree, [q], radius, true, iseven) == filter(!iseven, expected)
-            @test inrangecount(tree, [q], radius, iseven) == count(!iseven, expected)
+            @test sorted(inrange(FilteredTree(!iseven, tree), [q], radius)) == filter(!iseven, expected)
+            @test inrangecount(FilteredTree(!iseven, tree), [q], radius) == count(!iseven, expected)
         end
     end
 end
@@ -473,8 +474,8 @@ end
 
     far_points = [[3.1], [-4.9], [25.05]]
     for query in far_points
-        idx_p, dist_p = knn(ptree, query, 1, true)
-        idx_b, dist_b = knn(btree, query, 1, true)
+        idx_p, dist_p = knn(ptree, query, 1)
+        idx_b, dist_b = knn(btree, query, 1)
         @test dist_p ≈ dist_b atol=1e-12
         @test idx_p == idx_b
         @test sort(inrange(ptree, query, 0.25)) == sort(inrange(btree, query, 0.25))
@@ -495,7 +496,7 @@ end
             periodic = PeriodicTree(tree, lo, hi)
             @test nn(periodic, [1.4])[1] == 1
             @test nn(periodic, [1.4])[2] ≈ 0.1
-            @test knn(periodic, [1.4], 2, true)[1] == [1, 2]
+            @test knn(periodic, [1.4], 2)[1] == [1, 2]
             @test inrange(periodic, [1.4], 0.2) == [1]
             @test periodic.bbox.maxes[1] == 1.5
         end

@@ -1,5 +1,46 @@
 const MaybeBitSet = Union{Nothing, BitSet}
 
+# Where a range search puts the points it finds: nowhere (they are only
+# counted), in a vector, or to a function that is called for every point.
+# `dist` maps a stored point to its distance, which is then passed to the
+# function as well. It is `nothing` if the function only takes the index.
+struct IndexCallback{F, T <: NNTree, D}
+    f::F
+    tree::T
+    dist::D
+end
+IndexCallback(f, tree) = IndexCallback(f, tree, nothing)
+const IndexSink = Union{Nothing, Vector{<:Integer}, IndexCallback}
+
+# The searches produce indices into the data of the tree, which the callback
+# gets as indices into the original data.
+@inline function Base.push!(sink::IndexCallback, i::Integer)
+    tree = sink.tree
+    orig_idx = tree.reordered ? tree.indices[i] : Int(i)
+    if sink.dist === nothing
+        sink.f(orig_idx)
+    else
+        sink.f(orig_idx, sink.dist(@inbounds tree.data[i]))
+    end
+    return sink
+end
+
+# The distance from a stored point to the query point of a range search
+struct PointDistance{M, P}
+    metric::M
+    point::P
+end
+@inline (d::PointDistance)(x) = evaluate(d.metric, x, d.point)
+
+range_distance(tree::NNTree, point, radius) = PointDistance(tree.metric, point)
+
+@inline function Base.append!(sink::IndexCallback, idxs)
+    for i in idxs
+        push!(sink, i)
+    end
+    return sink
+end
+
 # Helper functions to get node numbers and points
 @inline getleft(i::Int) = 2i
 @inline getright(i::Int) = 2i + 1
@@ -189,11 +230,11 @@ end
 # stop computing the distance function as soon as we reach the desired radius.
 # This will probably prevent SIMD and other optimizations so some care is needed
 # to evaluate if it is worth it.
-@inline function add_points_inrange!(idx_in_ball::Union{Nothing, AbstractVector{<:Integer}}, tree::NNTree,
+@inline function add_points_inrange!(idx_in_ball::Union{AbstractVector{<:Integer}, IndexSink}, tree::NNTree,
                                      index::Int, point::AbstractVector, r::Number, skip::F,
                                      dedup::MaybeBitSet) where {F}
     leaf_range = get_leaf_range(tree.tree_data, index)
-    if idx_in_ball !== nothing && dedup === nothing && length(leaf_range) <= 64
+    if idx_in_ball isa AbstractVector && dedup === nothing && length(leaf_range) <= 64
         return add_points_inrange_branchless!(idx_in_ball, tree, leaf_range, point, r, skip)
     end
     count = 0
@@ -257,7 +298,7 @@ end
 
 # Add all points in this subtree since we have determined
 # they are all within the desired range
-function addall(tree::NNTree, index::Int, idx_in_ball::Union{Nothing, Vector{<:Integer}}, skip::F,
+function addall(tree::NNTree, index::Int, idx_in_ball::IndexSink, skip::F,
                 dedup::MaybeBitSet) where {F}
     range = subtree_range(tree.tree_data, index)
     if skip === Returns(false) && dedup === nothing

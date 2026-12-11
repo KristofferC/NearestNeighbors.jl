@@ -1,4 +1,6 @@
 module TestSubtreeCounts
+isdefined(Main, :TestSetup) || @eval Main include(joinpath(@__DIR__, "TestSetup.jl"))
+using ..Main.TestSetup: sorted
 using NearestNeighbors, StaticArrays, Test
 using NearestNeighbors: TreeData, subtree_npoints, subtree_range, get_leaf_range
 
@@ -45,11 +47,11 @@ end
         brute = BruteTree(data)
         for radius in (0.3, 0.6, 2.0), skip in (Returns(false), iseven)
             point = [0.4, 0.6]
-            expected = inrange(brute, [point], radius, true, skip)[1]
-            @test inrange(tree, [point], radius, true, skip)[1] == expected
-            @test inrangecount(tree, point, radius, skip) == length(expected)
+            expected = sorted(inrange(FilteredTree(!skip, brute), [point], radius))[1]
+            @test sorted(inrange(FilteredTree(!skip, tree), [point], radius))[1] == expected
+            @test inrangecount(FilteredTree(!skip, tree), point, radius) == length(expected)
             idxs = Int32[]
-            @test inrange!(idxs, tree, point, radius, true, skip) == expected
+            @test sorted(inrange!(idxs, FilteredTree(!skip, tree), point, radius)) == expected
         end
     end
 end
@@ -59,11 +61,11 @@ end
         data = reshape(collect(0.0:0.1:0.9), 1, :)
         tree = Tree(data; leafsize, reorder)
         @test inrangecount(tree, [0.5], 10.0) == 10
-        @test inrangecount(tree, [0.5], 10.0, iseven) == 5
-        @test inrangecount(tree, [0.5], 10.0, Returns(true)) == 0
+        @test inrangecount(FilteredTree(!iseven, tree), [0.5], 10.0) == 5
+        @test inrangecount(FilteredTree(!(Returns(true)), tree), [0.5], 10.0) == 0
         periodic = PeriodicTree(tree, [0.0], [1.0])
         @test inrangecount(periodic, [0.5], 10.0) == 10
-        @test inrangecount(periodic, [0.5], 10.0, iseven) == 5
+        @test inrangecount(FilteredTree(!iseven, periodic), [0.5], 10.0) == 5
         for radius in (0.05, 0.25, 0.55)
             @test inrangecount(tree, [0.52], radius) == inrangecount(BruteTree(data), [0.52], radius)
         end
