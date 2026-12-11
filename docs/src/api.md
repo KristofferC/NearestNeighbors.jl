@@ -53,10 +53,3 @@ leaves
 HyperRectangle
 HyperSphere
 ```
-
-## Deprecated
-
-```@docs
-DataFreeTree
-injectdata
-```

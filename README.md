@@ -44,5 +44,7 @@ idxs = inrange(tree, point, 0.1)         # all points within a distance of 0.1
 * An API for walking the nodes of a tree.
 
 See the [documentation](https://kristofferc.github.io/NearestNeighbors.jl/stable)
-for the manual and the API reference. The `examples` folder has a Barnes–Hut
+for the manual and the API reference. Version 1.0 changed the API, see
+[Upgrading to 1.0](https://kristofferc.github.io/NearestNeighbors.jl/stable/migration/)
+and the [changelog](CHANGELOG.md). The `examples` folder has a Barnes–Hut
 simulation built on the tree traversal API.

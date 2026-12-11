@@ -14,36 +14,41 @@ end
 
 
 """
-    KDTree(data [, metric = Euclidean(); leafsize = 25, reorder = true]) -> kdtree
+    KDTree(data, metric = Euclidean(); leafsize = 25, reorder = true, parallel)::KDTree
 
-Creates a `KDTree` from the data using the given `metric` and `leafsize`.
+Create a `KDTree` from the points in `data`, which recursively splits them with
+axis-aligned hyperplanes.
 
 # Arguments
-- `data`: Point data as a matrix of size `nd × np` or vector of vectors
-- `metric`: Distance metric to use (must be a `MinkowskiMetric` like `Euclidean`, `Chebyshev`, `Minkowski`, or `Cityblock`). Default: `Euclidean()`
-- `leafsize`: Number of points at which to stop splitting the tree. Default: `25`
-- `reorder`: If `true`, reorder data to improve cache locality. Default: `true`
+- `data`: The points, as a matrix of size `nd × np` with one point per column,
+  or as a vector of points of a type with the dimension in it, like `SVector`
+- `metric`: The metric, `Euclidean`, `Chebyshev`, `Cityblock`, `Minkowski` or
+  one of their weighted variants. Default: `Euclidean()`
 
-# Returns
-- `kdtree`: A `KDTree` instance
+# Keyword Arguments
+- `leafsize`: The number of points at which to stop splitting the tree. Default: `25`
+- `reorder`: Store a copy of the points, ordered such that the points of a
+  leaf are next to each other in memory, which makes searches faster. Default: `true`
+- `parallel`: Build the tree on multiple threads. Default: `true` if Julia
+  runs with more than one thread
 
-KDTree is usually the fastest tree, but it does not support metrics other than
-the Minkowski ones.
+A `KDTree` is usually the fastest tree, but it does not support metrics other
+than the ones above.
+
+See also: [`KDTree!`](@ref), [`BallTree`](@ref), [`BruteTree`](@ref).
 """
 function KDTree(data::AbstractVector{V},
                 metric::M = Euclidean();
                 leafsize::Int = 25,
-                storedata::Bool = true,
                 reorder::Bool = true,
-                reorderbuffer::Vector{V} = Vector{V}(),
-                parallel::Bool = Threads.nthreads() > 1) where {V <: AbstractArray, M <: MinkowskiMetric}
-    reorder = !isempty(reorderbuffer) || (storedata ? reorder : false)
+                parallel::Bool = default_parallel()) where {V <: AbstractArray, M <: MinkowskiMetric}
+    check_static_points(KDTree, V)
     _kdtree_rebuild(data, metric, Vector{Int}(), Vector{eltype(V)}(), Vector{UInt16}(),
-                    reorderbuffer, leafsize, storedata, reorder, parallel)
+                    Vector{V}(), leafsize, reorder, parallel)
 end
 
 """
-    KDTree!(old_tree::KDTree, data [, metric = old_tree.metric; leafsize, reorder, parallel]) -> kdtree
+    KDTree!(old_tree::KDTree, data, metric = old_tree.metric; leafsize, reorder, parallel)::KDTree
 
 Like [`KDTree`](@ref) but takes ownership of the internal storage of `old_tree`
 and reuses it to build the new tree, avoiding most allocations when a tree is
@@ -63,12 +68,12 @@ function KDTree!(old_tree::KDTree{V},
                  metric::M = old_tree.metric;
                  leafsize::Int = old_tree.tree_data.leafsize < 1 ? 25 : old_tree.tree_data.leafsize,
                  reorder::Bool = old_tree.reordered,
-                 parallel::Bool = Threads.nthreads() > 1) where {V <: AbstractArray, M <: MinkowskiMetric}
+                 parallel::Bool = default_parallel()) where {V <: AbstractArray, M <: MinkowskiMetric}
     check_valid(old_tree)
     old_tree.valid[] = false
     reorderbuffer = harvest_reorderbuffer(old_tree, data, reorder)
     _kdtree_rebuild(data, metric, old_tree.indices, old_tree.split_vals, old_tree.split_dims,
-                    reorderbuffer, leafsize, true, reorder, parallel)
+                    reorderbuffer, leafsize, reorder, parallel)
 end
 
 # Shared build core for `KDTree` and `KDTree!`: the caller provides the storage
@@ -76,7 +81,7 @@ end
 # initializes it, builds the tree and assembles the final object.
 function _kdtree_rebuild(data::AbstractVector{V}, metric::MinkowskiMetric,
                          indices::Vector{Int}, split_vals::Vector, split_dims::Vector{UInt16},
-                         reorderbuffer::Vector{V}, leafsize::Int, storedata::Bool,
+                         reorderbuffer::Vector{V}, leafsize::Int,
                          reorder::Bool, parallel::Bool) where {V}
     # Reject data containing NaNs early to avoid undefined behaviour later on.
     # (Points at infinity are allowed: they only disable pruning of the
@@ -117,33 +122,16 @@ function _kdtree_rebuild(data::AbstractVector{V}, metric::MinkowskiMetric,
         data = data_reordered
     end
 
-    KDTree(storedata ? data : similar(data, 0), hyper_rec, indices, metric, split_vals, split_dims, tree_data, reorder, Ref(true))
+    KDTree(data, hyper_rec, indices, metric, split_vals, split_dims, tree_data, reorder, Ref(true))
 end
 
-function KDTree(data::AbstractVecOrMat{T},
-                 metric::M = Euclidean();
-                 leafsize::Int = 25,
-                 storedata::Bool = true,
-                 reorder::Bool = true,
-                 reorderbuffer::Matrix{T} = Matrix{T}(undef, 0, 0),
-                 parallel::Bool = Threads.nthreads() > 1) where {T <: Number, M <: MinkowskiMetric}
-    dim = size(data, 1)
-    points = copy_svec(T, data, Val(dim))
-    if isempty(reorderbuffer)
-        reorderbuffer_points = Vector{SVector{dim,T}}()
-    else
-        size(reorderbuffer) == (dim, size(data, 2)) ||
-            throw(DimensionMismatch("reorderbuffer must have the same size as data"))
-        reorderbuffer_points = Vector{SVector{dim,T}}(undef, size(data, 2))
-    end
-    tree = KDTree(points, metric; leafsize, storedata, reorder,
-           reorderbuffer = reorderbuffer_points, parallel)
-    if !isempty(reorderbuffer)
-        for j in axes(reorderbuffer, 2), i in axes(reorderbuffer, 1)
-            reorderbuffer[i, j] = reorderbuffer_points[j][i]
-        end
-    end
-    return tree
+function KDTree(data::AbstractVecOrMat{T}, metric::MinkowskiMetric = Euclidean(); kwargs...) where {T <: Number}
+    return KDTree(copy_svec(T, data, Val(size(data, 1))), metric; kwargs...)
+end
+
+function KDTree(data::AbstractVecOrMat, metric::PreMetric; kwargs...)
+    metric isa MinkowskiMetric && throw(MethodError(KDTree, (data, metric)))
+    throw(ArgumentError("a KDTree does not support the metric $(nameof(typeof(metric))), use a BallTree or a BruteTree"))
 end
 
 function build_KDTree(index::Int,
@@ -533,11 +521,10 @@ function _addall_kdtree_self!(results, tree::KDTree, idx::Int, other_idx::Int, s
     return
 end
 
-function _inrange_pairs(tree::KDTree{V}, radius::Number, sortres, skip::F) where {V, F}
-    isempty(tree.data) && return NTuple{2,Int}[]
+function _inrange_pairs(tree::KDTree{V}, radius::Number, skip::F) where {V, F}
     pairs = NTuple{2,Int}[]
+    isempty(tree.data) && return pairs
     root_rect = tree.hyper_rec
     _inrange_kdtree_self!(pairs, tree, 1, root_rect, 1, root_rect, eval_pow(tree.metric, radius), skip)
-    sortres && sort!(pairs)
     return pairs
 end

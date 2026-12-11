@@ -75,7 +75,8 @@ The points can be given as either
   dimension and `np` the number of points, or
 * a vector of points of fixed dimension, i.e. a `Vector{V}` where `V` is an
   `AbstractVector` type for which `length(V)` is defined, such as
-  `SVector{3, Float64}` from StaticArrays.jl.
+  `SVector{3, Float64}` from StaticArrays.jl. A `BruteTree` also accepts
+  points like `Vector{Float64}`.
 
 ```@repl trees
 using StaticArrays

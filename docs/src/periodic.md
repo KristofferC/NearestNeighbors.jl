@@ -17,7 +17,8 @@ The box can also be given as a [`HyperRectangle`](@ref), as for
 [range searches in a box](@ref "Searching in a box"):
 `PeriodicTree(tree, HyperRectangle(bounds_min, bounds_max))`.
 
-The wrapped tree supports the same queries as any other tree.
+The wrapped tree supports the same queries as any other tree, except range
+searches in a box and `inrange_pairs`.
 
 ```@repl periodic
 import Random; Random.seed!(3) # hide

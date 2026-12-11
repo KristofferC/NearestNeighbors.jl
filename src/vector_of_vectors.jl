@@ -6,7 +6,8 @@ Queries with several points return their results like this, which avoids
 allocating a vector for every point.
 
 Indexing gives a view of the stored data, so an element can be modified but
-not resized. Use `collect` on an element for a `Vector` of its own.
+not resized, and elements cannot be replaced. Use `collect` on an element for
+a `Vector` of its own, or `collect.(v)` for a `Vector` of `Vector`s.
 """
 struct VectorOfVectors{T} <: AbstractVector{SubArray{T, 1, Vector{T}, Tuple{UnitRange{Int}}, true}}
     data::Vector{T}

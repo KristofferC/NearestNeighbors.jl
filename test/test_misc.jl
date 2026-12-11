@@ -6,7 +6,7 @@ using NearestNeighbors
 using NearestNeighbors: HyperRectangle, get_min_distance_no_end, get_max_distance_no_end
 using StaticArrays
 using Test
-using Distances: Chebyshev, Cityblock, Minkowski, Euclidean, PeriodicEuclidean, WeightedMinkowski, Hamming
+using Distances: Distances, Chebyshev, Cityblock, Minkowski, Euclidean, PeriodicEuclidean, WeightedMinkowski, Hamming
 
 @testset "views of SVector" begin
     x = [rand(SVector{3}) for i in 1:20]
@@ -242,8 +242,8 @@ end
     @test_throws ArgumentError knn(tree, rand(4, 2), 2)
     @test_throws ArgumentError inrange(tree, rand(2), 0.5)
 
-    # With no stored data the dimension is unknown and the check is skipped
-    empty_tree = BruteTree(data; storedata=false)
+    # With no points the dimension is unknown and the check is skipped
+    empty_tree = BruteTree(Vector{Float64}[])
     @test occursin("Dimensions: unknown", sprint(show, empty_tree))
 end
 
@@ -337,6 +337,45 @@ end
         # knn returns fewer than k results when everything is skipped
         idxs, dists = knn(FilteredTree(!(Returns(true)), tree), rand(2), 3)
         @test isempty(idxs) && isempty(dists)
+    end
+end
+
+@testset "argument checks and conversions" begin
+    data = rand(2, 50)
+    tree = KDTree(data)
+    q = rand(2)
+
+    # Points without the dimension in their type
+    vdata = [rand(2) for _ in 1:20]
+    @test_throws ArgumentError KDTree(vdata)
+    @test_throws ArgumentError BallTree(vdata)
+    btree = BruteTree(vdata)
+    box = HyperRectangle([0.2, 0.2], [0.8, 0.8])
+    @test sorted(inrange(btree, box)) == findall(p -> all(0.2 .<= p .<= 0.8), vdata)
+    @test_throws ArgumentError inrange(btree, HyperRectangle([0.0], [1.0]))
+
+    # Unsupported metrics
+    @test_throws ArgumentError KDTree(data, Hamming())
+    @test_throws ArgumentError BallTree(data, Distances.SqEuclidean())
+
+    # `k` of any integer type
+    @test knn(tree, q, Int32(3)) == knn(tree, q, 3)
+    @test knn!(zeros(Int, 3), zeros(3), tree, q, UInt8(3)) == knn(tree, q, 3)
+    @test allknn(tree, Int16(2)) == allknn(tree, 2)
+
+    # Corners of a box with different types or lengths
+    @test HyperRectangle([0, 0], [1.0, 1.0]) isa HyperRectangle{Vector{Float64}}
+    @test_throws DimensionMismatch HyperRectangle([0.0], [1.0, 1.0])
+
+    # Unsupported combinations of trees
+    ptree = PeriodicTree(tree, [0.0, 0.0], [1.0, 1.0])
+    @test_throws ArgumentError PeriodicTree(ptree, [0.0, 0.0], [1.0, 1.0])
+    @test_throws ArgumentError inrange_pairs(ptree, 0.1)
+end
+
+@testset "public names" begin
+    if VERSION >= v"1.11"
+        @test Base.ispublic(NearestNeighbors, :VectorOfVectors)
     end
 end
 

@@ -3,66 +3,60 @@ check_radius(r) = r < zero(r) && throw(ArgumentError("the query radius r must be
 """
     inrange(tree::NNTree, points, radius; parallel) -> indices
 
-Find all the points in the tree which are closer than `radius` to `points`.
-The indices are returned in no particular order.
+Find the points in `tree` at a distance of at most `radius` from `points`.
+The indices are returned in no particular order (use `sort!` if needed).
 
 # Arguments
-- `tree`: The tree instance
-- `points`: Query point(s) - can be a vector (single point), matrix (multiple points), or vector of vectors
-- `radius`: Search radius
-- `parallel`: Run the queries for several points on multiple threads. Default: `true`
+- `tree`: The tree to search
+- `points`: The query point, or several as the columns of a matrix or as a
+  vector of points
+- `radius`: The search radius
+
+# Keyword Arguments
+- `parallel`: Search for several points on multiple threads. Default: `true`
+  if Julia runs with more than one thread
 
 # Returns
-- `indices`: Vector of indices of points within the radius. For several points,
-  a vector with one entry per point, where the entries are views into one
-  contiguous array (a [`NearestNeighbors.VectorOfVectors`](@ref)).
+- `indices`: The indices of the points in range, in the data of the tree. For
+  several points, a vector with one entry per point, where the entries are
+  views into one contiguous array (a [`NearestNeighbors.VectorOfVectors`](@ref)).
 
-See also: `inrange!`, `inrangecount`, `inrange_pairs`.
+To search among a subset of the points, wrap the tree in a [`FilteredTree`](@ref).
+
+See also: [`inrange!`](@ref), [`inrangecount`](@ref), [`inrange_pairs`](@ref).
 """
 @inline inrange(tree::NNTree, points::AbstractVecOrMat, radius::Number; parallel::Bool = default_parallel()) =
-    inrange_impl(base_tree(tree), points, radius, false, skip_predicate(tree), parallel)
+    inrange_impl(base_tree(tree), points, radius, skip_predicate(tree), parallel)
 
-function inrange_impl(tree::NNTree,
-                      points::AbstractVector{T},
-                      radius::Number,
-                      sortres::Bool,
-                      skip::F,
-                      parallel::Bool = false) where {T <: AbstractVector, F}
+function inrange_impl(tree::NNTree, point::AbstractVector{<:Number}, radius::Number, skip::F, parallel::Bool) where {F}
+    return inrange_impl!(Int[], tree, point, radius, skip)
+end
+
+function inrange_impl(tree::NNTree, points::AbstractVector{T}, radius::Number, skip::F,
+                      parallel::Bool) where {T <: AbstractVector, F}
     check_input(tree, points)
     check_for_nan_in_points(points)
     check_radius(radius)
-
     return inrange_batch(length(points), parallel) do idxs, i
-        inrange_point_append!(idxs, tree, points[i], radius, sortres, skip)
+        inrange_point!(tree, points[i], radius, idxs, skip)
     end
 end
 
-# Append the result for one of the points of a batched query to `idxs`
-function inrange_point_append!(idxs::Vector{Int}, tree, point, radius, sortres, skip::F) where {F}
-    start = length(idxs) + 1
-    _inrange(tree, point, radius, idxs, skip)
+function inrange_impl(tree::NNTree, points::AbstractMatrix{<:Number}, radius::Number, skip::F, parallel::Bool) where {F}
+    check_input(tree, points)
+    return inrange_impl(tree, column_points(points), radius, skip, parallel)
+end
+
+# Append the indices of the points in range to `idxs` (if it is not `nothing`)
+# and return their number
+function inrange_point!(tree, point, radius, idxs, skip::F) where {F}
+    start = idxs === nothing ? 0 : length(idxs) + 1
+    count = _inrange(tree, point, radius, idxs, skip)
     inner_tree = get_tree(tree)
-    if inner_tree.reordered
+    if idxs !== nothing && inner_tree.reordered
         @inbounds for j in start:length(idxs)
             idxs[j] = inner_tree.indices[idxs[j]]
         end
-    end
-    sortres && sort!(view(idxs, start:length(idxs)))
-    return
-end
-
-inrange_point!(tree, point, radius, sortres, idx, skip::F) where {F} = _inrange_point!(tree, point, radius, sortres, idx, skip)
-
-function _inrange_point!(tree, point, radius, sortres, idx, skip::F) where {F}
-    count = _inrange(tree, point, radius, idx, skip)
-    if idx !== nothing
-        inner_tree = get_tree(tree)
-        if inner_tree.reordered
-            @inbounds for j in 1:length(idx)
-                idx[j] = inner_tree.indices[idx[j]]
-            end
-        end
-        sortres && sort!(idx)
     end
     return count
 end
@@ -70,9 +64,9 @@ end
 """
     inrange(f, tree::NNTree, point, radius)
 
-Call `f(i, d)` for every point in the tree which is closer than `radius` to
-`point`, where `i` is the index of the point and `d` its distance to `point`.
-The points come in no particular order. Returns `nothing`.
+Call `f(i, d)` for every point in `tree` at a distance of at most `radius`
+from `point`, where `i` is the index of the point and `d` its distance to
+`point`. The points come in no particular order. Returns `nothing`.
 
 This computes something from the points in range without storing them, and is
 convenient with `do` syntax.
@@ -93,7 +87,7 @@ inrange(tree, point, 0.1) do i, d
 end
 ```
 
-See also: `inrange!`, `inrangecount`.
+See also: [`inrange!`](@ref), [`inrangecount`](@ref).
 """
 function inrange(f::F, tree::NNTree, point::AbstractVector{<:Number}, radius::Number) where {F}
     inner = base_tree(tree)
@@ -108,133 +102,82 @@ end
 """
     inrange!(idxs, tree, point, radius)
 
-Same functionality as `inrange` but stores the results in the input vector `idxs`.
-Useful to avoid allocations or specify the element type of the output vector.
+Like [`inrange`](@ref) for a single point, but store the result in the empty
+vector `idxs`. This lets its memory be reused between queries and chooses the
+element type of the result.
 
-# Arguments
-- `idxs`: Pre-allocated vector to store indices (must be empty)
-- `tree`: The tree instance
-- `point`: Query point
-- `radius`: Search radius
-
-See also: `inrange`, `inrangecount`.
+See also: [`inrange`](@ref), [`inrangecount`](@ref).
 """
 @inline inrange!(idxs::AbstractVector, tree::NNTree, point::AbstractVector{<:Number}, radius::Number) =
-    inrange_impl!(idxs, base_tree(tree), point, radius, false, skip_predicate(tree))
+    inrange_impl!(idxs, base_tree(tree), point, radius, skip_predicate(tree))
 
-function inrange_impl!(idxs::AbstractVector, tree::NNTree{V}, point::AbstractVector{T}, radius::Number, sortres::Bool, skip::F) where {V, T <: Number, F}
+function inrange_impl!(idxs::AbstractVector, tree::NNTree, point::AbstractVector{<:Number}, radius::Number, skip::F) where {F}
     check_input(tree, point)
     check_for_nan_in_points(point)
     check_radius(radius)
     length(idxs) == 0 || throw(ArgumentError("idxs must be empty"))
-    inrange_point!(tree, point, radius, sortres, idxs, skip)
+    inrange_point!(tree, point, radius, idxs, skip)
     return idxs
-end
-
-function inrange_impl(tree::NNTree{V}, point::AbstractVector{T}, radius::Number, sortres::Bool, skip::F,
-                      parallel::Bool = false) where {V, T <: Number, F}
-    return inrange_impl!(Int[], tree, point, radius, sortres, skip)
-end
-
-function inrange_impl(tree::NNTree{V}, points::AbstractMatrix{T}, radius::Number, sortres::Bool, skip::F,
-                      parallel::Bool = false) where {V, T <: Number, F}
-    dim = size(points, 1)
-    inrange_matrix(tree, points, radius, Val(dim), sortres, skip, parallel)
-end
-
-function inrange_matrix(tree::NNTree{V}, points::AbstractMatrix{T}, radius::Number, ::Val{dim}, sortres::Bool, skip::F,
-                        parallel::Bool) where {V, T <: Number, dim, F}
-    # TODO: DRY with inrange for AbstractVector
-    check_input(tree, points)
-    check_for_nan_in_points(points)
-    check_radius(radius)
-    n_points = size(points, 2)
-    return inrange_batch(n_points, parallel) do idxs, i
-        point = SVector{dim,T}(ntuple(j -> points[j, i], Val(dim)))
-        inrange_point_append!(idxs, tree, point, radius, sortres, skip)
-    end
 end
 
 """
     inrangecount(tree::NNTree, points, radius; parallel) -> count
 
-Count all the points in the tree which are closer than `radius` to `points`.
+Count the points in `tree` at a distance of at most `radius` from `points`,
+without storing their indices. For several points, returns a vector with one
+count per point.
 
-# Arguments
-- `tree`: The tree instance
-- `points`: Query point(s) - can be a vector (single point), matrix (multiple points), or vector of vectors
-- `radius`: Search radius
-- `parallel`: Run the queries for several points on multiple threads. Default: `true`
-
-# Returns
-- `count`: Number of points within the radius (integer for single point, vector for multiple points)
+The arguments are those of [`inrange`](@ref).
 """
 @inline inrangecount(tree::NNTree, points::AbstractVecOrMat, radius::Number; parallel::Bool = default_parallel()) =
     inrangecount_impl(base_tree(tree), points, radius, skip_predicate(tree), parallel)
 
-function inrangecount_impl(tree::NNTree{V}, point::AbstractVector{T}, radius::Number, skip::F,
-                           parallel::Bool = false) where {V, T <: Number, F}
+function inrangecount_impl(tree::NNTree, point::AbstractVector{<:Number}, radius::Number, skip::F, parallel::Bool) where {F}
     check_input(tree, point)
     check_for_nan_in_points(point)
     check_radius(radius)
-    return inrange_point!(tree, point, radius, false, nothing, skip)
+    return inrange_point!(tree, point, radius, nothing, skip)
 end
 
-function inrangecount_impl(tree::NNTree,
-        points::AbstractVector{T},
-        radius::Number, skip::F, parallel::Bool = false) where {T <: AbstractVector, F}
+function inrangecount_impl(tree::NNTree, points::AbstractVector{T}, radius::Number, skip::F,
+                           parallel::Bool) where {T <: AbstractVector, F}
     check_input(tree, points)
     check_for_nan_in_points(points)
     check_radius(radius)
     counts = Vector{Int}(undef, length(points))
     foreach_chunk(length(points), parallel) do range
         for i in range
-            counts[i] = inrange_point!(tree, points[i], radius, false, nothing, skip)
+            counts[i] = inrange_point!(tree, points[i], radius, nothing, skip)
         end
     end
     return counts
 end
 
-function inrangecount_impl(tree::NNTree{V}, points::AbstractMatrix{T}, radius::Number, skip::F,
-                           parallel::Bool = false) where {V, T <: Number, F}
-    dim = size(points, 1)
-    inrangecount_matrix(tree, points, radius, Val(dim), skip, parallel)
-end
-
-function inrangecount_matrix(tree::NNTree{V}, points::AbstractMatrix{T}, radius::Number, ::Val{dim}, skip::F,
-                             parallel::Bool) where {V, T <: Number, dim, F}
+function inrangecount_impl(tree::NNTree, points::AbstractMatrix{<:Number}, radius::Number, skip::F, parallel::Bool) where {F}
     check_input(tree, points)
-    check_for_nan_in_points(points)
-    check_radius(radius)
-    n_points = size(points, 2)
-    counts = Vector{Int}(undef, n_points)
-
-    foreach_chunk(n_points, parallel) do range
-        for i in range
-            point = SVector{dim,T}(ntuple(j -> points[j, i], Val(dim)))
-            counts[i] = inrange_point!(tree, point, radius, false, nothing, skip)
-        end
-    end
-    return counts
+    return inrangecount_impl(tree, column_points(points), radius, skip, parallel)
 end
 
 """
     inrange_pairs(tree::NNTree, radius) -> pairs
 
-Find all pairs of points in the tree which are closer than `radius` to each
-other. Returns a `Vector{Tuple{Int,Int}}` where each tuple `(i, j)` satisfies
-`i < j`. Each qualifying pair is reported exactly once.
+Find all pairs of points in `tree` at a distance of at most `radius` from each
+other. Returns a `Vector{Tuple{Int,Int}}` where each pair `(i, j)` appears
+once, with `i < j`. The pairs are returned in no particular order.
 
-The pairs are returned in no particular order. With a [`FilteredTree`](@ref),
-only pairs of points that the filter keeps are returned.
+With a [`FilteredTree`](@ref), only pairs of points that the filter keeps are
+returned. Not supported for a [`PeriodicTree`](@ref).
 
-See also: `inrange`, `inrangecount`.
+See also: [`inrange`](@ref), [`allknn`](@ref).
 """
 inrange_pairs(tree::NNTree, radius::Number) =
-    inrange_pairs_impl(base_tree(tree), radius, false, skip_predicate(tree))
+    inrange_pairs_impl(base_tree(tree), radius, skip_predicate(tree))
 
-function inrange_pairs_impl(tree::NNTree, radius::Number, sortres::Bool, skip::F) where {F}
+function inrange_pairs_impl(tree::NNTree, radius::Number, skip::F) where {F}
     check_valid(tree)
     check_radius(radius)
-    return _inrange_pairs(tree, radius, sortres, skip)
+    return _inrange_pairs(tree, radius, skip)
 end
+
+inrange_pairs_impl(::PeriodicTree, ::Number, ::F) where {F} =
+    throw(ArgumentError("`inrange_pairs` is not supported for a PeriodicTree"))

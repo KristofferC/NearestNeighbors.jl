@@ -1,5 +1,5 @@
 """
-    FilteredTree(keep, tree::NNTree) -> FilteredTree
+    FilteredTree(keep, tree::NNTree)::FilteredTree
 
 A view of `tree` restricted to the points whose index `i` (in the data that
 `tree` was built from) satisfies `keep(i)`. Searches in the returned tree only
@@ -62,5 +62,5 @@ PeriodicTree(::FilteredTree, bounds_min, bounds_max) =
 # be, or how the result should be indexed without them.
 not_filterable(f, alt) = throw(ArgumentError(
     "`$f` is not supported for a FilteredTree, call `$alt` for each point of interest instead"))
-allknn(::FilteredTree, ::Int; kwargs...) = not_filterable(:allknn, :knn)
+allknn(::FilteredTree, ::Integer; kwargs...) = not_filterable(:allknn, :knn)
 allnn(::FilteredTree; kwargs...) = not_filterable(:allnn, :nn)

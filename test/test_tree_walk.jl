@@ -39,6 +39,8 @@ using AbstractTrees
     pts = collect(leafpoints(first_leaf))
     @test !isempty(pts)
     @test all(x -> x isa SVector{2, Float64}, pts)
+    @test leafpoints(first_leaf) isa AbstractVector{SVector{2, Float64}}
+    @test leafpoints(first_leaf) == pts
 
     # Test leaf point indices
     expected_idx_view = view(tree.indices, get_leaf_range(tree.tree_data, _treeindex(first_leaf)))

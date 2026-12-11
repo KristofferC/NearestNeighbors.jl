@@ -6,9 +6,8 @@ using StaticArrays: StaticArrays, SVector
 using Base: setindex
 using AbstractTrees: AbstractTrees
 
-export NNTree, BruteTree, BruteTree!, KDTree, KDTree!, BallTree, BallTree!, DataFreeTree, PeriodicTree, FilteredTree
-export knn, knn!, nn, allnn, allknn, inrange, inrange!, inrangecount, inrange_pairs # TODOs?, npairs
-export injectdata
+export NNTree, BruteTree, BruteTree!, KDTree, KDTree!, BallTree, BallTree!, PeriodicTree, FilteredTree
+export knn, knn!, nn, allnn, allknn, inrange, inrange!, inrangecount, inrange_pairs
 export TreeNode, treeroot, leafpoints, leaf_point_indices, treeregion
 export preorder, postorder, leaves
 export HyperRectangle, HyperSphere
@@ -21,6 +20,11 @@ export Euclidean,
        WeightedEuclidean,
        WeightedCityblock,
        WeightedMinkowski
+
+# Documented but not exported
+@static if VERSION >= v"1.11.0-DEV.469"
+    eval(Expr(:public, :VectorOfVectors))
+end
 
 """
     NNTree{V, P}
@@ -48,7 +52,7 @@ static_length(::Type) = nothing
 
 # Dimension of the points stored in the tree. Point types like `Vector` do not
 # encode their length in the type, so it is read from the stored data;
-# `nothing` if it cannot be determined (no data stored).
+# `nothing` if it cannot be determined (an empty `BruteTree`).
 function tree_dimension(tree::NNTree{V}) where {V}
     dim = static_length(V)
     dim !== nothing && return dim
@@ -82,6 +86,14 @@ end
 
 get_T(::Type{T}) where {T} = typeof(float(zero(T)))
 
+# The trees other than `BruteTree` need the dimension of the points in their type
+function check_static_points(Tree, ::Type{V}) where {V}
+    applicable(length, V) || throw(ArgumentError(
+        "a $(nameof(Tree)) needs a point type with the dimension in it, such as `SVector`, got `$V`. " *
+        "Pass the points as the columns of a matrix or convert them with `SVector{dim}.(points)`"))
+    return
+end
+
 get_tree(tree::NNTree) = tree
 
 include("hyperspheres.jl")
@@ -95,13 +107,11 @@ include("brute_tree.jl")
 include("kd_tree.jl")
 include("ball_tree.jl")
 include("periodic_tree.jl")
-include("datafreetree.jl")
 include("filtered_tree.jl")
 include("tree_walk.jl")
 include("knn.jl")
 include("inrange.jl")
 include("inrange_region.jl")
-include("deprecated.jl")
 
 # Type for internal distance calculations (before eval_end)
 dist_type_internal(tree::NNTree{V}) where V = get_T(eltype(V))

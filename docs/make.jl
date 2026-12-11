@@ -26,6 +26,7 @@ makedocs(;
         "Tree traversal" => "traversal.md",
         "Recipes" => "recipes.md",
         "API reference" => "api.md",
+        "Upgrading to 1.0" => "migration.md",
     ],
     checkdocs = :exports,
 )

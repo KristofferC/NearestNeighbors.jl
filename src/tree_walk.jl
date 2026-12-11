@@ -27,16 +27,13 @@ end
 
 Zero-copy view over the points stored in a leaf node.
 """
-struct LeafPointView{TreeT<:NNTree}
+struct LeafPointView{V, TreeT<:NNTree{V}} <: AbstractVector{V}
     tree::TreeT
     range::UnitRange{Int}
 end
 
 Base.IndexStyle(::Type{<:LeafPointView}) = IndexLinear()
-Base.length(view::LeafPointView) = (check_valid(view.tree); length(view.range))
-Base.size(view::LeafPointView) = (length(view),)
-Base.axes(view::LeafPointView) = (Base.OneTo(length(view)),)
-Base.eltype(view::LeafPointView{TreeT}) where {TreeT} = eltype(view.tree.data)
+Base.size(view::LeafPointView) = (check_valid(view.tree); (length(view.range),))
 
 function Base.getindex(view::LeafPointView, i::Int)
     check_valid(view.tree)
@@ -140,22 +137,20 @@ function LeafPointView(node::TreeNode)
 end
 
 """
-    leafpoints(node::TreeNode) -> LeafPointView
+    leafpoints(node::TreeNode) -> AbstractVector
 
-Return a view over the stored points in the leaf `node`. Throws an error if
-`node` is not a leaf or if the tree was created with `storedata = false`.
+Return a zero-copy view of the points in the leaf `node`. Throws an
+`ArgumentError` if `node` is not a leaf.
+
+See also: [`leaf_point_indices`](@ref).
 """
-function leafpoints(node::TreeNode)
-    tree = _nodetree(node)
-    isempty(tree.data) &&
-        throw(ArgumentError("tree was constructed without storing point data"))
-    return LeafPointView(node)
-end
+leafpoints(node::TreeNode) = LeafPointView(node)
 
 """
-    leaf_point_indices(node::TreeNode)
+    leaf_point_indices(node::TreeNode) -> AbstractVector{Int}
 
-Return the indices of the points owned by `node`.
+Return the indices, in the data of the tree, of the points in the leaf `node`,
+in the same order as [`leafpoints`](@ref).
 """
 function leaf_point_indices(node::TreeNode)
     _isleaf(node) || throw(ArgumentError("node $(_treeindex(node)) is not a leaf"))

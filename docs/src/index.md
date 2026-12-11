@@ -54,3 +54,4 @@ fig # hide
 - [Tree traversal](traversal.md): walking the nodes of a tree.
 - [Recipes](recipes.md): searching subsets of the points, threading, memory-mapped data.
 - [API reference](api.md): all docstrings.
+- [Upgrading to 1.0](migration.md): changes to make in code written for 0.4.

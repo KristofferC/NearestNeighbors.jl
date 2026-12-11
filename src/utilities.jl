@@ -123,6 +123,15 @@ end
     return
 end
 
+# The columns of a matrix of query points as a vector of `SVector`s, without copying
+struct ColumnPoints{dim, T, M <: AbstractMatrix{T}} <: AbstractVector{SVector{dim, T}}
+    data::M
+end
+column_points(m::AbstractMatrix{T}) where {T} = ColumnPoints{size(m, 1), T, typeof(m)}(m)
+Base.size(c::ColumnPoints) = (size(c.data, 2),)
+Base.@propagate_inbounds Base.getindex(c::ColumnPoints{dim, T}, i::Int) where {dim, T} =
+    SVector{dim, T}(ntuple(j -> c.data[j, i], Val(dim)))
+
 # Instead of ReinterpretArray wrapper, copy an array, interpreting it as a vector of SVectors
 copy_svec(::Type{T}, data, ::Val{dim}) where {T, dim} =
         [SVector{dim,T}(ntuple(i -> data[n+i], Val(dim))) for n in 0:dim:(length(data)-1)]::Vector{SVector{dim,T}}
