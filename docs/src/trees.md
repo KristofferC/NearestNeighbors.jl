@@ -4,7 +4,8 @@ All searches go through a tree that is built once from the data. There are four
 types:
 
 * [`KDTree`](@ref): recursively splits the points with axis-aligned
-  hyperplanes. Usually the fastest, but only for the Minkowski metrics.
+  hyperplanes. Only supports the Minkowski metrics, and is usually the
+  fastest tree for those.
 * [`BallTree`](@ref): recursively groups the points into hyperspheres. Works
   with any metric.
 * [`BruteTree`](@ref): not a tree at all, it checks every point. Useful as a
