@@ -53,13 +53,4 @@ using Distances: Hamming
     @test isempty(inrange(KDTree(zeros(2, 0)), HyperRectangle(zeros(2), ones(2))))
 end
 
-@testset "PeriodicTree from a HyperRectangle" begin
-    data = rand(2, 100)
-    tree = KDTree(data)
-    box = HyperRectangle([0.0, 0.0], [1.0, 1.0])
-    q = [0.99, 0.01]
-    @test knn(PeriodicTree(tree, box), q, 5) == knn(PeriodicTree(tree, box.mins, box.maxes), q, 5)
-    @test_throws ArgumentError PeriodicTree(FilteredTree(isodd, tree), box)
-end
-
 end # module

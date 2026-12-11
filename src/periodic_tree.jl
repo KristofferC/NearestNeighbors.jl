@@ -1,6 +1,5 @@
 """
     PeriodicTree(tree::NNTree, bounds_min, bounds_max) -> PeriodicTree
-    PeriodicTree(tree::NNTree, box::HyperRectangle) -> PeriodicTree
 
 Creates a periodic wrapper around an existing nearest neighbor tree (KDTree, BallTree, or BruteTree)
 that handles periodic boundary conditions.
@@ -9,7 +8,6 @@ that handles periodic boundary conditions.
 - `tree::NNTree`: The underlying tree structure (KDTree, BallTree, or BruteTree)
 - `bounds_min`: Vector of minimum bounds for each dimension
 - `bounds_max`: Vector of maximum bounds for each dimension
-- `box`: The periodic box as a [`HyperRectangle`](@ref), instead of the two bounds
 
 # Requirements
 - All data points in the tree must be within the specified periodic box bounds
@@ -52,8 +50,6 @@ struct PeriodicTree{V<:AbstractVector, M, Tree <: NNTree{V, M}, D, W} <: NNTree{
     combos::Vector{SVector{D, Int}}
     box_widths::SVector{D, W}
 end
-
-PeriodicTree(tree::NNTree, box::HyperRectangle) = PeriodicTree(tree, box.mins, box.maxes)
 
 function PeriodicTree(tree::NNTree{V,M}, bounds_min, bounds_max) where {V,M}
     check_valid(tree)
