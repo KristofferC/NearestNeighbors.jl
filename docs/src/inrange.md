@@ -27,6 +27,44 @@ without storing the indices:
 inrangecount(tree, [0.5, 0.5], 0.1)
 ```
 
+## Searching in a box
+
+Instead of a point and a radius, `inrange` and `inrangecount` also accept a
+[`HyperRectangle`](@ref) and then find the points inside that axis-aligned box.
+The box is given by its lower and upper corner, and its bounds are inclusive.
+This does not depend on the metric of the tree.
+
+```@repl inrange
+box = HyperRectangle([0.2, 0.3], [0.7, 0.5]);
+idxs = inrange(tree, box);
+length(idxs)
+inrangecount(tree, box)
+```
+
+```@raw html
+<details><summary>Code for the figure</summary>
+```
+```@example inrange
+using CairoMakie
+
+fig = Figure(size = (520, 480))
+ax = Axis(fig[1, 1]; aspect = DataAspect())
+poly!(ax, Rect2f(box.mins, box.maxes .- box.mins); color = (:orange, 0.15), strokecolor = :orange, strokewidth = 1.5)
+scatter!(ax, data[1, :], data[2, :]; color = (:gray, 0.7), markersize = 6)
+scatter!(ax, data[1, idxs], data[2, idxs]; color = :orange, markersize = 9)
+nothing # hide
+```
+```@raw html
+</details>
+```
+
+```@example inrange
+fig # hide
+```
+
+A function can be passed as the first argument here as well, and box searches
+work with a `FilteredTree`. They are not supported for a `PeriodicTree`.
+
 ## Many query points
 
 With several query points, as the columns of a matrix or a vector of points,
@@ -80,13 +118,24 @@ pairs[1:3]
 
 Here every pair is drawn as a line between its two points:
 
+```@raw html
+<details><summary>Code for the figure</summary>
+```
 ```@example inrange
-using CairoMakie, Main.DocFigures # hide
-fig = Figure(size = (520, 480)) # hide
-ax = Axis(fig[1, 1]; aspect = DataAspect()) # hide
-segments = [Point2f(data[:, i]) => Point2f(data[:, j]) for (i, j) in pairs] # hide
-linesegments!(ax, segments; color = (COLORS[1], 0.8), linewidth = 1.5) # hide
-scatter!(ax, data[1, :], data[2, :]; color = :black, markersize = 5) # hide
+using CairoMakie
+
+fig = Figure(size = (520, 480))
+ax = Axis(fig[1, 1]; aspect = DataAspect())
+segments = [Point2f(data[:, i]) => Point2f(data[:, j]) for (i, j) in pairs]
+linesegments!(ax, segments; color = :steelblue, linewidth = 1.5)
+scatter!(ax, data[1, :], data[2, :]; color = :black, markersize = 5)
+nothing # hide
+```
+```@raw html
+</details>
+```
+
+```@example inrange
 fig # hide
 ```
 

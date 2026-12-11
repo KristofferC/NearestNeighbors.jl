@@ -77,13 +77,24 @@ idxs[1]   # the three nearest neighbors of point 1
 Drawing a line from every point to its three nearest neighbors gives the kNN
 graph of the data:
 
+```@raw html
+<details><summary>Code for the figure</summary>
+```
 ```@example knn
-using CairoMakie, Main.DocFigures # hide
-fig = Figure(size = (520, 480)) # hide
-ax = Axis(fig[1, 1]; aspect = DataAspect()) # hide
-segments = [Point2f(data[:, i]) => Point2f(data[:, j]) for i in axes(data, 2) for j in idxs[i]] # hide
-linesegments!(ax, segments; color = (COLORS[1], 0.6), linewidth = 1) # hide
-scatter!(ax, data[1, :], data[2, :]; color = :black, markersize = 5) # hide
+using CairoMakie
+
+fig = Figure(size = (520, 480))
+ax = Axis(fig[1, 1]; aspect = DataAspect())
+segments = [Point2f(data[:, i]) => Point2f(data[:, j]) for i in axes(data, 2) for j in idxs[i]]
+linesegments!(ax, segments; color = (:steelblue, 0.6))
+scatter!(ax, data[1, :], data[2, :]; color = :black, markersize = 5)
+nothing # hide
+```
+```@raw html
+</details>
+```
+
+```@example knn
 fig # hide
 ```
 
