@@ -83,7 +83,7 @@ end
             first_idx = idxs[1]
             second_idx = idxs[2]
 
-            idxs, dists = knn(tree, data[:, 10], 2; skip = i -> i == first_idx)
+            idxs, dists = knn(FilteredTree(!(i -> i == first_idx), tree), data[:, 10], 2)
             @test idxs[1] == second_idx
         end
         data = rand(2, 1000)
@@ -93,7 +93,7 @@ end
 
     data = [[0.13380863416387367, 0.7845254987714512],[0.1563342025559629, 0.7956456895676077],[0.23320094627474594, 0.9055515160266435]]
     tree = KDTree(hcat(map(p -> [p[1], p[2]], data)...))
-    nearest, distance = knn(tree, [0.15, 0.8], 3; skip = x -> x == 2)
+    nearest, distance = knn(FilteredTree(!(x -> x == 2), tree), [0.15, 0.8], 3)
     @test nearest == [1, 3]
     @test distance ≈ [0.02239688629947563, 0.13440059522389006]
 end
@@ -167,11 +167,11 @@ end
 @testset "Sorted partial kNN results" begin
     for Tree in (KDTree, BallTree, BruteTree), reorder in (false, true)
         tree = Tree([0.8 0.3 0.6]; reorder)
-        @test knn(tree, [0.0], 3; skip = ==(3)) == ([2, 1], [0.3, 0.8])
-        @test knn(tree, [0.0], 3; skip = Returns(true)) == (Int[], Float64[])
+        @test knn(FilteredTree(!(==(3)), tree), [0.0], 3) == ([2, 1], [0.3, 0.8])
+        @test knn(FilteredTree(!(Returns(true)), tree), [0.0], 3) == (Int[], Float64[])
         for mask in 0:7
             skip = i -> !iszero(mask & (1 << (i - 1)))
-            idx, dist = knn(tree, [0.0], 3; skip)
+            idx, dist = knn(FilteredTree(!skip, tree), [0.0], 3)
             expected = filter(i -> !skip(i), [2, 3, 1])
             @test idx == expected
             @test dist == [0.8, 0.3, 0.6][expected]

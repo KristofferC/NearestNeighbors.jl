@@ -36,9 +36,9 @@ using Test
     skip_idx = 1
     skip_first = x -> x == skip_idx
     points_vec = [SVector{3,Float64}(data[:, i]) for i in 1:size(data, 2)]
-    expected_skip_raw = sorted(inrange(tree, points_vec, radius; skip = skip_first))
+    expected_skip_raw = sorted(inrange(FilteredTree(!skip_first, tree), points_vec, radius))
     expected_skip = [i == skip_idx ? Int[] : filter(x -> x != skip_idx && x != i, expected_skip_raw[i]) for i in 1:npoints]
-    actual_skip = adjacency_from_pairs(sorted(inrange_pairs(tree, radius; skip = skip_first)), npoints)
+    actual_skip = adjacency_from_pairs(sorted(inrange_pairs(FilteredTree(!skip_first, tree), radius)), npoints)
     @test actual_skip == expected_skip
 
     # Self pairs: do not double count mirrored neighbors or include self

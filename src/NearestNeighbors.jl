@@ -6,7 +6,7 @@ using StaticArrays: StaticArrays, SVector
 using Base: setindex
 using AbstractTrees: AbstractTrees
 
-export NNTree, BruteTree, BruteTree!, KDTree, KDTree!, BallTree, BallTree!, DataFreeTree, PeriodicTree
+export NNTree, BruteTree, BruteTree!, KDTree, KDTree!, BallTree, BallTree!, DataFreeTree, PeriodicTree, FilteredTree
 export knn, knn!, nn, allnn, allknn, inrange, inrange!, inrangecount, inrange_pairs # TODOs?, npairs
 export injectdata
 export TreeNode, treeroot, leafpoints, leaf_point_indices, treeregion
@@ -89,6 +89,7 @@ include("kd_tree.jl")
 include("ball_tree.jl")
 include("periodic_tree.jl")
 include("datafreetree.jl")
+include("filtered_tree.jl")
 include("tree_walk.jl")
 include("knn.jl")
 include("inrange.jl")

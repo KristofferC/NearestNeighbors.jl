@@ -80,23 +80,23 @@ kdtree_seq = KDTree(data; parallel=false)
 A kNN search finds the `k` nearest neighbors to a given point or points. This is done with the methods:
 
 ```julia
-knn(tree, point[s], k; skip = Returns(false)) -> idxs, dists
-knn!(idxs, dists, tree, point, k; skip = Returns(false))
-allknn(tree, k; skip = Returns(false)) -> idxs, dists
+knn(tree, point[s], k) -> idxs, dists
+knn!(idxs, dists, tree, point, k)
+allknn(tree, k) -> idxs, dists
 ```
 
 * `tree`: The tree instance.
 * `point[s]`: A vector or matrix of points to find the `k` nearest neighbors for. A vector of numbers represents a single point; a matrix means the `k` nearest neighbors for each point (column) will be computed. `points` can also be a vector of vectors.
 * `k`: Maximum number of nearest neighbors to find.
-* `skip` (keyword): A predicate function on the index of a point to skip certain points, e.g., points already visited.
+To search among a subset of the points, e.g. those not already visited, wrap the tree: `knn(FilteredTree(keep, tree), point, k)` only finds points whose index `i` satisfies `keep(i)`.
 * Skipped points and points whose distance to the query is `NaN` are never returned (infinite distances are allowed). If fewer than `k` eligible points exist, the results are shorter than `k` (`knn!` resizes `idxs` and `dists`).
 * `allknn`: Finds the `k` nearest neighbors for every point stored in the tree itself, automatically excluding the point being queried.
 
 For the single closest neighbor, you can use `nn`:
 
 ```julia
-nn(tree, point[s]; skip = Returns(false)) -> idx, dist
-allnn(tree; skip = Returns(false)) -> idxs, dists
+nn(tree, point[s]) -> idx, dist
+allnn(tree) -> idxs, dists
 ```
 
 These throw an `ArgumentError` if a query has no eligible neighbor.
@@ -170,8 +170,8 @@ knn!(idxs, dists, kdtree, v, k)
 A range search finds all neighbors within the range `r` of given point(s). This is done with the methods:
 
 ```julia
-inrange(tree, point[s], radius; skip = Returns(false)) -> idxs
-inrange!(idxs, tree, point, radius; skip = Returns(false))
+inrange(tree, point[s], radius) -> idxs
+inrange!(idxs, tree, point, radius)
 ```
 
 * `tree`: The tree instance.

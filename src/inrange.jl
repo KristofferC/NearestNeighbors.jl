@@ -1,7 +1,7 @@
 check_radius(r) = r < zero(r) && throw(ArgumentError("the query radius r must be ≧ 0"))
 
 """
-    inrange(tree::NNTree, points, radius; skip = Returns(false)) -> indices
+    inrange(tree::NNTree, points, radius) -> indices
 
 Find all the points in the tree which are closer than `radius` to `points`.
 The indices are returned in no particular order.
@@ -10,15 +10,14 @@ The indices are returned in no particular order.
 - `tree`: The tree instance
 - `points`: Query point(s) - can be a vector (single point), matrix (multiple points), or vector of vectors
 - `radius`: Search radius
-- `skip`: Predicate taking the index of a point, points for which it returns `true` are skipped (default: skip nothing)
 
 # Returns
 - `indices`: Vector of indices of points within the radius
 
 See also: `inrange!`, `inrangecount`, `inrange_pairs`.
 """
-@inline inrange(tree::NNTree, points::AbstractVecOrMat, radius::Number; skip = Returns(false)) =
-    inrange_impl(tree, points, radius, false, skip)
+@inline inrange(tree::NNTree, points::AbstractVecOrMat, radius::Number) =
+    inrange_impl(base_tree(tree), points, radius, false, skip_predicate(tree))
 
 function inrange_impl(tree::NNTree,
                       points::AbstractVector{T},
@@ -63,7 +62,7 @@ function _inrange_point!(tree, point, radius, sortres, idx, skip::F) where {F}
 end
 
 """
-    inrange!(idxs, tree, point, radius; skip = Returns(false))
+    inrange!(idxs, tree, point, radius)
 
 Same functionality as `inrange` but stores the results in the input vector `idxs`.
 Useful to avoid allocations or specify the element type of the output vector.
@@ -73,13 +72,11 @@ Useful to avoid allocations or specify the element type of the output vector.
 - `tree`: The tree instance
 - `point`: Query point
 - `radius`: Search radius
-- `skip`: Predicate taking the index of a point, points for which it returns `true` are skipped (default: skip nothing)
 
 See also: `inrange`, `inrangecount`.
 """
-@inline inrange!(idxs::AbstractVector, tree::NNTree, point::AbstractVector{<:Number}, radius::Number;
-                 skip = Returns(false)) =
-    inrange_impl!(idxs, tree, point, radius, false, skip)
+@inline inrange!(idxs::AbstractVector, tree::NNTree, point::AbstractVector{<:Number}, radius::Number) =
+    inrange_impl!(idxs, base_tree(tree), point, radius, false, skip_predicate(tree))
 
 function inrange_impl!(idxs::AbstractVector, tree::NNTree{V}, point::AbstractVector{T}, radius::Number, sortres::Bool, skip::F) where {V, T <: Number, F}
     check_input(tree, point)
@@ -115,7 +112,7 @@ function inrange_matrix(tree::NNTree{V}, points::AbstractMatrix{T}, radius::Numb
 end
 
 """
-    inrangecount(tree::NNTree, points, radius; skip = Returns(false)) -> count
+    inrangecount(tree::NNTree, points, radius) -> count
 
 Count all the points in the tree which are closer than `radius` to `points`.
 
@@ -123,13 +120,12 @@ Count all the points in the tree which are closer than `radius` to `points`.
 - `tree`: The tree instance
 - `points`: Query point(s) - can be a vector (single point), matrix (multiple points), or vector of vectors
 - `radius`: Search radius
-- `skip`: Predicate taking the index of a point, points for which it returns `true` are skipped (default: skip nothing)
 
 # Returns
 - `count`: Number of points within the radius (integer for single point, vector for multiple points)
 """
-@inline inrangecount(tree::NNTree, points::AbstractVecOrMat, radius::Number; skip = Returns(false)) =
-    inrangecount_impl(tree, points, radius, skip)
+@inline inrangecount(tree::NNTree, points::AbstractVecOrMat, radius::Number) =
+    inrangecount_impl(base_tree(tree), points, radius, skip_predicate(tree))
 
 function inrangecount_impl(tree::NNTree{V}, point::AbstractVector{T}, radius::Number, skip::F) where {V, T <: Number, F}
     check_input(tree, point)
@@ -167,19 +163,19 @@ function inrangecount_matrix(tree::NNTree{V}, points::AbstractMatrix{T}, radius:
 end
 
 """
-    inrange_pairs(tree::NNTree, radius; skip = Returns(false)) -> pairs
+    inrange_pairs(tree::NNTree, radius) -> pairs
 
 Find all pairs of points in the tree which are closer than `radius` to each
 other. Returns a `Vector{Tuple{Int,Int}}` where each tuple `(i, j)` satisfies
 `i < j`. Each qualifying pair is reported exactly once.
 
-The pairs are returned in no particular order. Points for which the predicate
-`skip(index)` returns `true` are left out of all pairs.
+The pairs are returned in no particular order. With a [`FilteredTree`](@ref),
+only pairs of points that the filter keeps are returned.
 
 See also: `inrange`, `inrangecount`.
 """
-@inline inrange_pairs(tree::NNTree, radius::Number; skip = Returns(false)) =
-    inrange_pairs_impl(tree, radius, false, skip)
+inrange_pairs(tree::NNTree, radius::Number) =
+    inrange_pairs_impl(base_tree(tree), radius, false, skip_predicate(tree))
 
 function inrange_pairs_impl(tree::NNTree, radius::Number, sortres::Bool, skip::F) where {F}
     check_valid(tree)

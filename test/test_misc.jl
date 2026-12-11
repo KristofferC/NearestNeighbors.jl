@@ -333,10 +333,10 @@ end
     data = rand(2, 20)
     for T in trees_with_brute
         tree = T(data)
-        @test_throws ArgumentError nn(tree, rand(2); skip = Returns(true))
-        @test_throws ArgumentError allnn(tree; skip = Returns(true))
+        @test_throws ArgumentError nn(FilteredTree(!(Returns(true)), tree), rand(2))
+        @test_throws ArgumentError allnn(FilteredTree(!(Returns(true)), tree))
         # knn returns fewer than k results when everything is skipped
-        idxs, dists = knn(tree, rand(2), 3; skip = Returns(true))
+        idxs, dists = knn(FilteredTree(!(Returns(true)), tree), rand(2), 3)
         @test isempty(idxs) && isempty(dists)
     end
 end

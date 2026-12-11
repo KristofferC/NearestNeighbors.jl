@@ -29,7 +29,7 @@ using Test
                 for i in 1:size(data, 2)
                     point = SVector{3,Float64}(data[:, i])
                     skip_self = x -> x == i
-                    exp_idxs, exp_dists = knn(treelike, point, k; skip = skip_self)
+                    exp_idxs, exp_dists = knn(FilteredTree(!skip_self, treelike), point, k)
                     @test idxs[i] == exp_idxs
                     @test dists[i] == exp_dists
                     @test !(i in idxs[i])
@@ -58,7 +58,7 @@ end
                 for i in 1:size(data, 2)
                     point = SVector{3,Float64}(data[:, i])
                     skip_self = x -> x == i
-                    exp_idx, exp_dist = nn(treelike, point; skip = skip_self)
+                    exp_idx, exp_dist = nn(FilteredTree(!skip_self, treelike), point)
                     @test idxs[i] == exp_idx
                     @test dists[i] == exp_dist
                     @test idxs[i] != i
