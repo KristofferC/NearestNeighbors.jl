@@ -7,13 +7,14 @@ const MaybeBitSet = Union{Nothing, BitSet}
 @inline isleaf(n_internal_nodes::Int, idx::Int) = idx > n_internal_nodes
 
 function Base.show(io::IO, tree::NNTree{V}) where {V}
-    println(io, typeof(tree))
+    println(io, nameof(typeof(tree)))
     if hasfield(typeof(tree), :valid) && !tree.valid[]
         print(io, "  (invalid: storage was taken over by ", nameof(typeof(tree)), "!)")
         return
     end
     println(io, "  Number of points: ", length(tree.data))
     println(io, "  Dimensions: ", something(tree_dimension(tree), "unknown"))
+    println(io, "  Element type: ", eltype(V))
     println(io, "  Metric: ", tree.metric)
     print(io,   "  Reordered: ", tree.reordered)
 end

@@ -146,7 +146,7 @@ get_tree(tree::PeriodicTree) = tree.tree
 end
 
 function Base.show(io::IO, tree::PeriodicTree{V}) where {V}
-    println(io, "Periodic Tree: $(typeof(tree.tree))")
+    println(io, "PeriodicTree wrapping a ", nameof(typeof(tree.tree)))
 
     # Show periodic and non-periodic dimensions clearly
     periodic_dims = findall(>(0), tree.box_widths)
