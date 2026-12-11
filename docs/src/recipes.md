@@ -24,6 +24,20 @@ out its own index:
 knn(FilteredTree(!=(3), tree), data[:, 3], 2)
 ```
 
+## Points between two radii
+
+To find the points in a shell around a point, search with the outer radius
+and keep the points that are beyond the inner one, using the form of
+[`inrange`](@ref) that takes a function:
+
+```@repl recipes
+shell = Int[];
+inrange(tree, [0.5, 0.5], 0.2) do i, d
+    d >= 0.15 && push!(shell, i)
+end
+shell
+```
+
 ## Neighbors among the earlier points only
 
 Some algorithms (for example Vecchia approximations of Gaussian processes)
