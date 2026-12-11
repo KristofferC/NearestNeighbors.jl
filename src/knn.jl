@@ -12,8 +12,7 @@ point itself. Returns two vectors of length `npoints` containing the neighbor
 index and distance for each point.
 Infinite distances are allowed; candidates with `NaN` distances are excluded.
 Throws `ArgumentError` if any point has no eligible neighbor.
-The search uses multiple threads if `parallel` is `true` (default:
-`Threads.nthreads() > 1`).
+The search uses multiple threads if `parallel` is `true` (the default).
 
 Not supported for a [`FilteredTree`](@ref).
 """
@@ -99,8 +98,7 @@ exist, both vectors are empty.
 # Keyword Arguments
 - `maxdist`: Only return neighbors that are closer than `maxdist`. This also
   makes the search faster. Default: no limit
-- `parallel`: Run the queries for several points on multiple threads. Default:
-  `Threads.nthreads() > 1`
+- `parallel`: Run the queries for several points on multiple threads. Default: `true`
 
 # Returns
 - `indices`: Indices of the k nearest neighbors
@@ -321,8 +319,7 @@ Throws `ArgumentError` if a query has no eligible neighbor.
 # Arguments
 - `tree`: The tree instance
 - `point(s)`: Query point(s) - can be a vector (single point), matrix (multiple points), or vector of vectors
-- `parallel`: Run the queries for several points on multiple threads. Default:
-  `Threads.nthreads() > 1`
+- `parallel`: Run the queries for several points on multiple threads. Default: `true`
 
 # Returns
 - For single point: `index` and `distance` of the nearest neighbor

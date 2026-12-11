@@ -10,8 +10,7 @@ The indices are returned in no particular order.
 - `tree`: The tree instance
 - `points`: Query point(s) - can be a vector (single point), matrix (multiple points), or vector of vectors
 - `radius`: Search radius
-- `parallel`: Run the queries for several points on multiple threads. Default:
-  `Threads.nthreads() > 1`
+- `parallel`: Run the queries for several points on multiple threads. Default: `true`
 
 # Returns
 - `indices`: Vector of indices of points within the radius
@@ -168,8 +167,7 @@ Count all the points in the tree which are closer than `radius` to `points`.
 - `tree`: The tree instance
 - `points`: Query point(s) - can be a vector (single point), matrix (multiple points), or vector of vectors
 - `radius`: Search radius
-- `parallel`: Run the queries for several points on multiple threads. Default:
-  `Threads.nthreads() > 1`
+- `parallel`: Run the queries for several points on multiple threads. Default: `true`
 
 # Returns
 - `count`: Number of points within the radius (integer for single point, vector for multiple points)
