@@ -264,7 +264,7 @@ end
 function _inrange(tree::PeriodicTree{V},
     point::AbstractVector,
     radius::Number,
-    idx_in_ball::Union{Nothing, Vector{<:Integer}},
+    idx_in_ball::IndexSink,
     skip::F) where {V, F}
 
     inner_tree = tree.tree

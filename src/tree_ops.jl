@@ -1,5 +1,28 @@
 const MaybeBitSet = Union{Nothing, BitSet}
 
+# Where a range search puts the points it finds: nowhere (they are only
+# counted), in a vector, or to a function that is called with every index.
+struct IndexCallback{F, T <: NNTree}
+    f::F
+    tree::T
+end
+const IndexSink = Union{Nothing, Vector{<:Integer}, IndexCallback}
+
+# The searches produce indices into the data of the tree, which the callback
+# gets as indices into the original data.
+@inline function Base.push!(sink::IndexCallback, i::Integer)
+    tree = sink.tree
+    sink.f(tree.reordered ? tree.indices[i] : Int(i))
+    return sink
+end
+
+@inline function Base.append!(sink::IndexCallback, idxs)
+    for i in idxs
+        push!(sink, i)
+    end
+    return sink
+end
+
 # Helper functions to get node numbers and points
 @inline getleft(i::Int) = 2i
 @inline getright(i::Int) = 2i + 1
@@ -189,11 +212,11 @@ end
 # stop computing the distance function as soon as we reach the desired radius.
 # This will probably prevent SIMD and other optimizations so some care is needed
 # to evaluate if it is worth it.
-@inline function add_points_inrange!(idx_in_ball::Union{Nothing, AbstractVector{<:Integer}}, tree::NNTree,
+@inline function add_points_inrange!(idx_in_ball::Union{AbstractVector{<:Integer}, IndexSink}, tree::NNTree,
                                      index::Int, point::AbstractVector, r::Number, skip::F,
                                      dedup::MaybeBitSet) where {F}
     leaf_range = get_leaf_range(tree.tree_data, index)
-    if idx_in_ball !== nothing && dedup === nothing && length(leaf_range) <= 64
+    if idx_in_ball isa AbstractVector && dedup === nothing && length(leaf_range) <= 64
         return add_points_inrange_branchless!(idx_in_ball, tree, leaf_range, point, r, skip)
     end
     count = 0
@@ -257,7 +280,7 @@ end
 
 # Add all points in this subtree since we have determined
 # they are all within the desired range
-function addall(tree::NNTree, index::Int, idx_in_ball::Union{Nothing, Vector{<:Integer}}, skip::F,
+function addall(tree::NNTree, index::Int, idx_in_ball::IndexSink, skip::F,
                 dedup::MaybeBitSet) where {F}
     range = subtree_range(tree.tree_data, index)
     if skip === Returns(false) && dedup === nothing

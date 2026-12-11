@@ -275,7 +275,7 @@ end
 function _inrange(tree::BallTree{V},
                   point::AbstractVector,
                   radius::Number,
-                  idx_in_ball::Union{Nothing, Vector{<:Integer}},
+                  idx_in_ball::IndexSink,
                   skip::F) where {V, F}
     T = promote_type(eltype(V), eltype(point), typeof(radius))
     ball = HyperSphere(SVector{length(V), T}(point), convert(T, radius)) # The "query ball"
@@ -286,7 +286,7 @@ function inrange_kernel!(tree::BallTree,
                          index::Int,
                          point::AbstractVector,
                          query_ball::HyperSphere,
-                         idx_in_ball::Union{Nothing, Vector{<:Integer}},
+                         idx_in_ball::IndexSink,
                          skip::F,
                          dedup::MaybeBitSet) where {F}
 

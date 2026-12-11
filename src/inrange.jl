@@ -62,6 +62,35 @@ function _inrange_point!(tree, point, radius, sortres, idx, skip::F) where {F}
 end
 
 """
+    inrange(f, tree::NNTree, point, radius)
+
+Call `f(i)` with the index `i` of every point in the tree which is closer than
+`radius` to `point`, in no particular order. Returns `nothing`.
+
+This computes something from the points in range without storing their
+indices, and is convenient with `do` syntax.
+
+# Example
+```julia
+# The total weight of the points within 0.1 of `point`
+total = Ref(0.0)
+inrange(tree, point, 0.1) do i
+    total[] += weights[i]
+end
+```
+
+See also: `inrange!`, `inrangecount`.
+"""
+function inrange(f::F, tree::NNTree, point::AbstractVector{<:Number}, radius::Number) where {F}
+    inner = base_tree(tree)
+    check_input(inner, point)
+    check_for_nan_in_points(point)
+    check_radius(radius)
+    _inrange(inner, point, radius, IndexCallback(f, get_tree(inner)), skip_predicate(tree))
+    return nothing
+end
+
+"""
     inrange!(idxs, tree, point, radius)
 
 Same functionality as `inrange` but stores the results in the input vector `idxs`.
