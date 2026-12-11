@@ -13,10 +13,9 @@ index and distance for each point.
 Infinite distances are allowed; candidates with `NaN` distances are excluded.
 Throws `ArgumentError` if any point has no eligible neighbor.
 
-With a [`FilteredTree`](@ref), a neighbor is found for every point of the
-underlying tree, among the points that the filter keeps.
+Not supported for a [`FilteredTree`](@ref).
 """
-allnn(tree::NNTree) = allnn_impl(base_tree(tree), skip_predicate(tree))
+allnn(tree::NNTree) = allnn_impl(tree, Returns(false))
 
 function allnn_impl(tree::NNTree{V}, skip::F) where {V, F}
     check_valid(tree)
@@ -48,10 +47,9 @@ vector of at most `k` neighbor indices and distances, respectively. Infinite
 distances are allowed; skipped candidates and `NaN` distances are excluded. The
 neighbors are sorted by distance, closest first.
 
-With a [`FilteredTree`](@ref), neighbors are found for every point of the
-underlying tree, among the points that the filter keeps.
+Not supported for a [`FilteredTree`](@ref).
 """
-allknn(tree::NNTree, k::Int) = allknn_impl(base_tree(tree), k, true, skip_predicate(tree))
+allknn(tree::NNTree, k::Int) = allknn_impl(tree, k, true, Returns(false))
 
 function allknn_impl(tree::NNTree{V}, k::Int, sortres::Bool, skip::F) where {V, F}
     check_valid(tree)
