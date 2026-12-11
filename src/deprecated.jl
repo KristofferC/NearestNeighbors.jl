@@ -28,7 +28,12 @@ for (f, impl, args, has_sortres) in (
     else
         "the `sortres` argument of `$f` is deprecated, sort the result instead"
     end
-    msg_skip = "the `skip` argument of `$f` is deprecated, $filtered"
+    msg_skip = if f in (:allknn, :allnn)
+        "the `skip` argument of `$f` is deprecated, call `$(f === :allknn ? "knn" : "nn")` " *
+        "with a `FilteredTree` for each point instead"
+    else
+        "the `skip` argument of `$f` is deprecated, $filtered"
+    end
     # kNN searches sort even if `sortres = false` was passed
     sortres = f in KNN_SEARCHES ? true : :sortres
     if has_sortres

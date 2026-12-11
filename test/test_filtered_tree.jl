@@ -21,8 +21,8 @@ using Test
         @test inrangecount(ftree, q, 0.2) == inrangecount(subtree, q, 0.2)
         @test all(p -> iseven(p[1]) && iseven(p[2]), inrange_pairs(ftree, 0.1))
         @test length(inrange_pairs(ftree, 0.1)) == length(inrange_pairs(subtree, 0.1))
-        @test all(iseven, reduce(vcat, allknn(ftree, 3)[1]))
-        @test all(iseven, allnn(ftree)[1])
+        @test_throws ArgumentError allknn(ftree, 3)
+        @test_throws ArgumentError allnn(ftree)
 
         # Filters combine
         both = FilteredTree(i -> i > 100, ftree)

@@ -57,3 +57,10 @@ end
 
 PeriodicTree(::FilteredTree, bounds_min, bounds_max) =
     throw(ArgumentError("a FilteredTree cannot be made periodic, filter the PeriodicTree instead"))
+
+# It is not clear what the result for the points that are filtered out should
+# be, or how the result should be indexed without them.
+not_filterable(f, alt) = throw(ArgumentError(
+    "`$f` is not supported for a FilteredTree, call `$alt` for each point of interest instead"))
+allknn(::FilteredTree, ::Int) = not_filterable(:allknn, :knn)
+allnn(::FilteredTree) = not_filterable(:allnn, :nn)
