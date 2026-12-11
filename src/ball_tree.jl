@@ -39,7 +39,7 @@ function BallTree(data::AbstractVector{V},
                   reorder::Bool = true,
                   storedata::Bool = true,
                   reorderbuffer::Vector{V} = Vector{V}(),
-                  parallel::Bool = Threads.nthreads() > 1) where {V <: AbstractArray}
+                  parallel::Bool = true) where {V <: AbstractArray}
     reorder = !isempty(reorderbuffer) || (storedata ? reorder : false)
     # Bottom up creation of hyper spheres so need spheres even for leafs.
     # Use the float type since sphere centers are centroids (non-integer even for integer data)
@@ -66,7 +66,7 @@ function BallTree!(old_tree::BallTree{V},
                    metric::Metric = old_tree.metric;
                    leafsize::Int = old_tree.tree_data.leafsize < 1 ? 25 : old_tree.tree_data.leafsize,
                    reorder::Bool = old_tree.reordered,
-                   parallel::Bool = Threads.nthreads() > 1) where {V <: AbstractArray}
+                   parallel::Bool = true) where {V <: AbstractArray}
     check_valid(old_tree)
     old_tree.valid[] = false
     reorderbuffer = harvest_reorderbuffer(old_tree, data, reorder)
@@ -128,7 +128,7 @@ function BallTree(data::AbstractVecOrMat{T},
                   storedata::Bool = true,
                   reorder::Bool = true,
                   reorderbuffer::Matrix{T} = Matrix{T}(undef, 0, 0),
-                  parallel::Bool = Threads.nthreads() > 1) where {T <: Number}
+                  parallel::Bool = true) where {T <: Number}
     dim = size(data, 1)
     points = copy_svec(T, data, Val(dim))
     if isempty(reorderbuffer)

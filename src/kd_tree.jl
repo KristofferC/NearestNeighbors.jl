@@ -36,7 +36,7 @@ function KDTree(data::AbstractVector{V},
                 storedata::Bool = true,
                 reorder::Bool = true,
                 reorderbuffer::Vector{V} = Vector{V}(),
-                parallel::Bool = Threads.nthreads() > 1) where {V <: AbstractArray, M <: MinkowskiMetric}
+                parallel::Bool = true) where {V <: AbstractArray, M <: MinkowskiMetric}
     reorder = !isempty(reorderbuffer) || (storedata ? reorder : false)
     _kdtree_rebuild(data, metric, Vector{Int}(), Vector{eltype(V)}(), Vector{UInt16}(),
                     reorderbuffer, leafsize, storedata, reorder, parallel)
@@ -60,7 +60,7 @@ function KDTree!(old_tree::KDTree{V},
                  metric::M = old_tree.metric;
                  leafsize::Int = old_tree.tree_data.leafsize < 1 ? 25 : old_tree.tree_data.leafsize,
                  reorder::Bool = old_tree.reordered,
-                 parallel::Bool = Threads.nthreads() > 1) where {V <: AbstractArray, M <: MinkowskiMetric}
+                 parallel::Bool = true) where {V <: AbstractArray, M <: MinkowskiMetric}
     check_valid(old_tree)
     old_tree.valid[] = false
     reorderbuffer = harvest_reorderbuffer(old_tree, data, reorder)
@@ -123,7 +123,7 @@ function KDTree(data::AbstractVecOrMat{T},
                  storedata::Bool = true,
                  reorder::Bool = true,
                  reorderbuffer::Matrix{T} = Matrix{T}(undef, 0, 0),
-                 parallel::Bool = Threads.nthreads() > 1) where {T <: Number, M <: MinkowskiMetric}
+                 parallel::Bool = true) where {T <: Number, M <: MinkowskiMetric}
     dim = size(data, 1)
     points = copy_svec(T, data, Val(dim))
     if isempty(reorderbuffer)

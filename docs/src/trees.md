@@ -107,7 +107,7 @@ BallTree(data, Minkowski(3.5))
 * `reorder` (default `true`): rearrange the points during construction so that
   points in the same leaf are stored next to each other. This speeds up
   queries but makes a copy of the data.
-* `parallel` (default `Threads.nthreads() > 1`): build the tree with multiple
+* `parallel` (default `true`): build the tree with multiple
   threads. Start Julia with `julia --threads=N` to make use of it.
 
 ```@repl trees
