@@ -79,53 +79,13 @@ end
 nothing # hide
 ```
 
-## Points in a box
+## Searching in other shapes
 
-`inrange` searches in a ball. Other shapes can be searched by walking the tree
-with the [traversal API](traversal.md) and leaving out the nodes whose region
-does not overlap the shape. For an axis-aligned box with corners `lo` and `hi`:
-
-```@example recipes
-using AbstractTrees: children
-
-function inbox(tree::KDTree, lo, hi)
-    idxs = Int[]
-    function visit(node)
-        region = treeregion(node)
-        # nothing to find below a node that does not overlap the box
-        (any(region.maxes .< lo) || any(region.mins .> hi)) && return
-        if isempty(children(node))
-            for (i, p) in zip(leaf_point_indices(node), leafpoints(node))
-                all(lo .<= p .<= hi) && push!(idxs, i)
-            end
-        else
-            foreach(visit, children(node))
-        end
-    end
-    visit(treeroot(tree))
-    return idxs
-end
-nothing # hide
-```
-
-```@repl recipes
-lo, hi = [0.2, 0.3], [0.7, 0.5];
-idxs = inbox(tree, lo, hi);
-sort(idxs) == findall(p -> all(lo .<= p .<= hi), eachcol(data))
-```
-
-```@example recipes
-using CairoMakie, Main.DocFigures # hide
-fig = Figure(size = (520, 480)) # hide
-ax = Axis(fig[1, 1]; aspect = DataAspect()) # hide
-poly!(ax, Rect2f(Point2f(lo), Vec2f(hi .- lo)); color = (COLORS[2], 0.12), strokecolor = COLORS[2], strokewidth = 1.5) # hide
-scatter!(ax, data[1, :], data[2, :]; color = (:gray, 0.7), markersize = 6) # hide
-scatter!(ax, data[1, idxs], data[2, idxs]; color = COLORS[2], markersize = 9) # hide
-fig # hide
-```
-
-For a box with equal sides, `inrange` with the `Chebyshev` metric gives the
-same result directly.
+`inrange` searches in a ball or, given a [`HyperRectangle`](@ref), in an
+[axis-aligned box](@ref "Searching in a box"). Other shapes can be searched by
+walking the tree with the [traversal API](traversal.md): skip the nodes whose
+region does not overlap the shape, and check the points in the leaves that
+remain.
 
 ## Data that does not fit in memory
 

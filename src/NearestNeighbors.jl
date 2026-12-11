@@ -99,6 +99,7 @@ include("filtered_tree.jl")
 include("tree_walk.jl")
 include("knn.jl")
 include("inrange.jl")
+include("inrange_region.jl")
 include("deprecated.jl")
 
 # Type for internal distance calculations (before eval_end)
