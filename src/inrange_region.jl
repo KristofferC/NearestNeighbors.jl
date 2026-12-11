@@ -1,20 +1,13 @@
 # Range searches where the search region is an axis-aligned box
 
-# The corners of the box that is searched
-struct Box{A, B}
-    mins::A
-    maxes::B
-end
-
 """
-    inrange(tree::NNTree, bounds_min, bounds_max) -> indices
-    inrange(f, tree::NNTree, bounds_min, bounds_max)
+    inrange(tree::NNTree, box::HyperRectangle) -> indices
+    inrange(f, tree::NNTree, box::HyperRectangle)
 
-Find all the points in the tree that are inside the axis-aligned box with the
-corners `bounds_min` and `bounds_max`, i.e. the points `p` with
-`bounds_min[i] <= p[i] <= bounds_max[i]` in every dimension `i`. The indices
-are returned in no particular order. With a function `f` as the first
-argument, `f(i)` is called for every index instead.
+Find all the points in the tree that are inside the axis-aligned `box`, i.e.
+the points `p` with `box.mins[i] <= p[i] <= box.maxes[i]` in every dimension
+`i`. The indices are returned in no particular order. With a function `f` as
+the first argument, `f(i)` is called for every index instead.
 
 This does not depend on the metric of the tree. It is not supported for a
 `PeriodicTree`.
@@ -22,39 +15,37 @@ This does not depend on the metric of the tree. It is not supported for a
 # Example
 ```julia
 tree = KDTree(rand(2, 100))
-inrange(tree, [0.2, 0.3], [0.7, 0.5])
+inrange(tree, HyperRectangle([0.2, 0.3], [0.7, 0.5]))
 ```
 """
-inrange(tree::NNTree, bounds_min::AbstractVector{<:Number}, bounds_max::AbstractVector{<:Number}) =
-    inrange_region!(Int[], tree, Box(bounds_min, bounds_max))
+inrange(tree::NNTree, box::HyperRectangle) = inrange_region!(Int[], tree, box)
 
-function inrange(f::F, tree::NNTree, bounds_min::AbstractVector{<:Number}, bounds_max::AbstractVector{<:Number}) where {F}
+function inrange(f::F, tree::NNTree, box::HyperRectangle) where {F}
     inner = base_tree(tree)
-    inrange_region(IndexCallback(f, get_tree(inner)), inner, Box(bounds_min, bounds_max), skip_predicate(tree))
+    inrange_region(IndexCallback(f, get_tree(inner)), inner, box, skip_predicate(tree))
     return nothing
 end
 
 """
-    inrange!(idxs, tree, bounds_min, bounds_max)
+    inrange!(idxs, tree, box::HyperRectangle)
 
-Same as `inrange` with the corners of a box but stores the results in the
-(empty) input vector `idxs`.
+Same as `inrange` with a `HyperRectangle` but stores the results in the (empty)
+input vector `idxs`.
 """
-function inrange!(idxs::AbstractVector, tree::NNTree, bounds_min::AbstractVector{<:Number}, bounds_max::AbstractVector{<:Number})
+function inrange!(idxs::AbstractVector, tree::NNTree, box::HyperRectangle)
     length(idxs) == 0 || throw(ArgumentError("idxs must be empty"))
-    return inrange_region!(idxs, tree, Box(bounds_min, bounds_max))
+    return inrange_region!(idxs, tree, box)
 end
 
 """
-    inrangecount(tree::NNTree, bounds_min, bounds_max) -> count
+    inrangecount(tree::NNTree, box::HyperRectangle) -> count
 
-Count the points in the tree that are inside the axis-aligned box with the
-corners `bounds_min` and `bounds_max`.
+Count the points in the tree that are inside the axis-aligned `box`.
 """
-inrangecount(tree::NNTree, bounds_min::AbstractVector{<:Number}, bounds_max::AbstractVector{<:Number}) =
-    inrange_region(nothing, base_tree(tree), Box(bounds_min, bounds_max), skip_predicate(tree))
+inrangecount(tree::NNTree, box::HyperRectangle) =
+    inrange_region(nothing, base_tree(tree), box, skip_predicate(tree))
 
-function inrange_region!(idxs, tree::NNTree, region::Box)
+function inrange_region!(idxs, tree::NNTree, region::HyperRectangle)
     inner = base_tree(tree)
     inrange_region(idxs, inner, region, skip_predicate(tree))
     if inner.reordered
@@ -67,18 +58,18 @@ end
 
 # Returns the number of points in the box. The indices into the data of the tree
 # (before translating through the index permutation) are pushed to `idxs`.
-function inrange_region(idxs, tree::NNTree{V}, region::Box, skip::F) where {V, F}
+function inrange_region(idxs, tree::NNTree{V}, region::HyperRectangle, skip::F) where {V, F}
     check_valid(tree)
     dim = length(V)
     length(region.mins) == dim && length(region.maxes) == dim || throw(ArgumentError(
-        "dimension of the bounds: $(length(region.mins)), $(length(region.maxes)) and tree data: $dim must agree"))
+        "dimension of the box: $(length(region.mins)) and tree data: $dim must agree"))
     (any(isnan, region.mins) || any(isnan, region.maxes)) &&
-        throw(ArgumentError("the bounds cannot contain NaN values"))
+        throw(ArgumentError("the box cannot contain NaN values"))
     isempty(tree.data) && return 0
     return _inrange_region(tree, SVector{dim}(region.mins), SVector{dim}(region.maxes), idxs, skip)
 end
 
-inrange_region(idxs, ::PeriodicTree, ::Box, skip::F) where {F} =
+inrange_region(idxs, ::PeriodicTree, ::HyperRectangle, skip::F) where {F} =
     throw(ArgumentError("range searches in a box are not supported for a PeriodicTree"))
 
 @inline function in_box(p, mins, maxes)

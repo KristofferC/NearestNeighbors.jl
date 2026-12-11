@@ -81,7 +81,7 @@ nothing # hide
 
 ## Searching in other shapes
 
-`inrange` searches in a ball or, given two corners, in an
+`inrange` searches in a ball or, given a [`HyperRectangle`](@ref), in an
 [axis-aligned box](@ref "Searching in a box"). Other shapes can be searched by
 walking the tree with the [traversal API](traversal.md): skip the nodes whose
 region does not overlap the shape, and check the points in the leaves that

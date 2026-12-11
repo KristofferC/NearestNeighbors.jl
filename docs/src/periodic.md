@@ -13,6 +13,10 @@ PeriodicTree(tree, bounds_min, bounds_max)
   the tree must lie inside it. Use `Inf` in `bounds_max` for a dimension that
   is not periodic.
 
+The box can also be given as a [`HyperRectangle`](@ref), as for
+[range searches in a box](@ref "Searching in a box"):
+`PeriodicTree(tree, HyperRectangle(bounds_min, bounds_max))`.
+
 The wrapped tree supports the same queries as any other tree.
 
 ```@repl periodic
