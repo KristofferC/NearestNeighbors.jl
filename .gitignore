@@ -6,3 +6,4 @@ benchmarks/*.jld
 benchmarks/*.md
 Manifest.toml
 .vscode
+docs/build/
