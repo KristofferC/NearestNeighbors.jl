@@ -29,16 +29,16 @@ inrangecount(tree, [0.5, 0.5], 0.1)
 
 ## Searching in a box
 
-Instead of a point and a radius, `inrange` and `inrangecount` also accept a
-[`HyperRectangle`](@ref) and then find the points inside that axis-aligned box.
-The box is given by its lower and upper corner, and its bounds are inclusive.
-This does not depend on the metric of the tree.
+Instead of a point and a radius, `inrange` and `inrangecount` also accept the
+lower and upper corner of an axis-aligned box, like the bounds of a
+[`PeriodicTree`](@ref), and then find the points inside it. The bounds are
+inclusive. This does not depend on the metric of the tree.
 
 ```@repl inrange
-box = HyperRectangle([0.2, 0.3], [0.7, 0.5]);
-idxs = inrange(tree, box);
+lo, hi = [0.2, 0.3], [0.7, 0.5];
+idxs = inrange(tree, lo, hi);
 length(idxs)
-inrangecount(tree, box)
+inrangecount(tree, lo, hi)
 ```
 
 ```@raw html
@@ -49,7 +49,7 @@ using CairoMakie
 
 fig = Figure(size = (520, 480))
 ax = Axis(fig[1, 1]; aspect = DataAspect())
-poly!(ax, Rect2f(box.mins, box.maxes .- box.mins); color = (:orange, 0.15), strokecolor = :orange, strokewidth = 1.5)
+poly!(ax, Rect2f(lo, hi .- lo); color = (:orange, 0.15), strokecolor = :orange, strokewidth = 1.5)
 scatter!(ax, data[1, :], data[2, :]; color = (:gray, 0.7), markersize = 6)
 scatter!(ax, data[1, idxs], data[2, idxs]; color = :orange, markersize = 9)
 nothing # hide

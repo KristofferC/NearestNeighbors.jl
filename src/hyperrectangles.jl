@@ -9,9 +9,6 @@ Axis-aligned bounding box used by `KDTree` nodes to represent their spatial regi
 
 A point `p` is inside the rectangle if `mins[i] <= p[i] <= maxes[i]` for all dimensions `i`.
 
-A `HyperRectangle(mins, maxes)` can also be passed to `inrange` and
-`inrangecount` to find the points of a tree inside an axis-aligned box.
-
 # Example
 ```julia
 tree = KDTree(data)
