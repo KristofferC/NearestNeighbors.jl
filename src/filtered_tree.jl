@@ -1,5 +1,5 @@
 """
-    FilteredTree(keep, tree::NNTree) -> FilteredTree
+    FilteredTree(keep, tree::NNTree)::FilteredTree
 
 A view of `tree` restricted to the points whose index `i` (in the data that
 `tree` was built from) satisfies `keep(i)`. Searches in the returned tree only

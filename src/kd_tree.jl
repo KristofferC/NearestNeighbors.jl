@@ -14,7 +14,7 @@ end
 
 
 """
-    KDTree(data, metric = Euclidean(); leafsize = 25, reorder = true, parallel) -> KDTree
+    KDTree(data, metric = Euclidean(); leafsize = 25, reorder = true, parallel)::KDTree
 
 Create a `KDTree` from the points in `data`, which recursively splits them with
 axis-aligned hyperplanes.
@@ -48,7 +48,7 @@ function KDTree(data::AbstractVector{V},
 end
 
 """
-    KDTree!(old_tree::KDTree, data, metric = old_tree.metric; leafsize, reorder, parallel) -> KDTree
+    KDTree!(old_tree::KDTree, data, metric = old_tree.metric; leafsize, reorder, parallel)::KDTree
 
 Like [`KDTree`](@ref) but takes ownership of the internal storage of `old_tree`
 and reuses it to build the new tree, avoiding most allocations when a tree is

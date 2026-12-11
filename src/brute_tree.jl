@@ -8,7 +8,7 @@ end
 @inline check_valid(tree::BruteTree) = tree.valid[] ? nothing : throw_consumed(tree)
 
 """
-    BruteTree(data, metric = Euclidean()) -> BruteTree
+    BruteTree(data, metric = Euclidean())::BruteTree
 
 Create a `BruteTree` from the points in `data`. It is not a tree at all: every
 search checks the distance to every point. Useful as a baseline and for small
@@ -33,7 +33,7 @@ function BruteTree(data::AbstractVector{V}, metric::PreMetric = Euclidean();
 end
 
 """
-    BruteTree!(old_tree::BruteTree, data, metric = old_tree.metric) -> BruteTree
+    BruteTree!(old_tree::BruteTree, data, metric = old_tree.metric)::BruteTree
 
 Like [`BruteTree`](@ref) but takes ownership of the internal storage of
 `old_tree` and reuses it, avoiding allocations when a tree is rebuilt

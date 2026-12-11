@@ -17,7 +17,7 @@ end
 
 
 """
-    BallTree(data, metric = Euclidean(); leafsize = 25, reorder = true, parallel) -> BallTree
+    BallTree(data, metric = Euclidean(); leafsize = 25, reorder = true, parallel)::BallTree
 
 Create a `BallTree` from the points in `data`, which recursively groups them
 into hyperspheres.
@@ -53,7 +53,7 @@ function BallTree(data::AbstractVector{V},
 end
 
 """
-    BallTree!(old_tree::BallTree, data, metric = old_tree.metric; leafsize, reorder, parallel) -> BallTree
+    BallTree!(old_tree::BallTree, data, metric = old_tree.metric; leafsize, reorder, parallel)::BallTree
 
 Like [`BallTree`](@ref) but takes ownership of the internal storage of `old_tree`
 and reuses it to build the new tree, avoiding most allocations when a tree is

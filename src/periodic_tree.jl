@@ -1,6 +1,6 @@
 """
-    PeriodicTree(tree::NNTree, bounds_min, bounds_max) -> PeriodicTree
-    PeriodicTree(tree::NNTree, box::HyperRectangle) -> PeriodicTree
+    PeriodicTree(tree::NNTree, bounds_min, bounds_max)::PeriodicTree
+    PeriodicTree(tree::NNTree, box::HyperRectangle)::PeriodicTree
 
 Wrap a `KDTree`, `BallTree` or `BruteTree` for searches with periodic
 boundary conditions. Range searches in a box and [`inrange_pairs`](@ref) are
