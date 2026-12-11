@@ -94,12 +94,14 @@ end
 end
 
 # Binary max-heap percolate down.
-@inline function percolate_down!(xs::AbstractArray,
-                         xis::AbstractArray,
-                         dist::Number,
-                         index::Integer,
-                         offset::Integer=1,
-                         len::Integer=length(xs))
+@inline function percolate_down!(
+        xs::AbstractArray,
+        xis::AbstractArray,
+        dist::Number,
+        index::Integer,
+        offset::Integer = 1,
+        len::Integer = length(xs)
+    )
     i = offset
     @inbounds while (l = getleft(i)) <= len
         # Without a right child, compare the left child with itself instead of
@@ -134,7 +136,7 @@ Base.@propagate_inbounds Base.getindex(c::ColumnPoints{dim, T}, i::Int) where {d
 
 # Instead of ReinterpretArray wrapper, copy an array, interpreting it as a vector of SVectors
 copy_svec(::Type{T}, data, ::Val{dim}) where {T, dim} =
-        [SVector{dim,T}(ntuple(i -> data[n+i], Val(dim))) for n in 0:dim:(length(data)-1)]::Vector{SVector{dim,T}}
+    [SVector{dim, T}(ntuple(i -> data[n + i], Val(dim))) for n in 0:dim:(length(data) - 1)]::Vector{SVector{dim, T}}
 
 # Check that a metric with per-dimension parameters (e.g. weights) matches the
 # data dimension
@@ -143,8 +145,11 @@ function check_metric_dimension(metric, ::Type{V}) where {V}
         p = parameters(metric)
         dim = static_length(V)
         if p !== nothing && dim !== nothing && length(p) != dim
-            throw(ArgumentError(
-                "dimension of input points:$(dim) and metric parameter:$(length(p)) must agree"))
+            throw(
+                ArgumentError(
+                    "dimension of input points:$(dim) and metric parameter:$(length(p)) must agree"
+                )
+            )
         end
     end
     return
@@ -157,8 +162,11 @@ end
 function harvest_reorderbuffer(old_tree, data::AbstractVector{V}, reorder::Bool) where {V}
     reorderbuffer = old_tree.reordered ? old_tree.data : Vector{V}()
     if reorder && data === reorderbuffer
-        throw(ArgumentError(
-            "`data` aliases the storage of `old_tree`; pass an independent array"))
+        throw(
+            ArgumentError(
+                "`data` aliases the storage of `old_tree`; pass an independent array"
+            )
+        )
     end
     return reorderbuffer
 end
@@ -297,7 +305,10 @@ end
 
 # The mutating constructors also take the points as the columns of a matrix
 function matrix_to_points(::NNTree{V}, data::AbstractMatrix{T}) where {V, T}
-    size(data, 1) == length(V) || throw(ArgumentError(
-        "dimension of input points:$(size(data, 1)) and tree data:$(length(V)) must agree"))
+    size(data, 1) == length(V) || throw(
+        ArgumentError(
+            "dimension of input points:$(size(data, 1)) and tree data:$(length(V)) must agree"
+        )
+    )
     return copy_svec(T, data, Val(length(V)))
 end

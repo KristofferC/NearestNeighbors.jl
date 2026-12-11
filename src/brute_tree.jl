@@ -1,4 +1,4 @@
-struct BruteTree{V <: AbstractVector,M <: PreMetric} <: NNTree{V,M}
+struct BruteTree{V <: AbstractVector, M <: PreMetric} <: NNTree{V, M}
     data::Vector{V}
     metric::M
     reordered::Bool
@@ -24,12 +24,14 @@ are accepted and ignored, so that code can switch between the tree types.
 
 See also: [`BruteTree!`](@ref), [`KDTree`](@ref), [`BallTree`](@ref).
 """
-function BruteTree(data::AbstractVector{V}, metric::PreMetric = Euclidean();
-                   reorder::Bool=false, leafsize::Int=0, parallel::Bool=false) where {V <: AbstractVector}
+function BruteTree(
+        data::AbstractVector{V}, metric::PreMetric = Euclidean();
+        reorder::Bool = false, leafsize::Int = 0, parallel::Bool = false
+    ) where {V <: AbstractVector}
     check_for_nan(data)
     check_metric_dimension(metric, V)
 
-    BruteTree(Vector(data), metric, false, Ref(true))
+    return BruteTree(Vector(data), metric, false, Ref(true))
 end
 
 """
@@ -45,9 +47,11 @@ See also: [`KDTree!`](@ref), [`BallTree!`](@ref).
 BruteTree!(old_tree::BruteTree, data::AbstractMatrix{<:Number}, args...; kwargs...) =
     BruteTree!(old_tree, matrix_to_points(old_tree, data), args...; kwargs...)
 
-function BruteTree!(old_tree::BruteTree{V}, data::AbstractVector{V},
-                    metric::PreMetric = old_tree.metric;
-                    reorder::Bool=false, leafsize::Int=0, parallel::Bool=false) where {V <: AbstractVector}
+function BruteTree!(
+        old_tree::BruteTree{V}, data::AbstractVector{V},
+        metric::PreMetric = old_tree.metric;
+        reorder::Bool = false, leafsize::Int = 0, parallel::Bool = false
+    ) where {V <: AbstractVector}
     check_valid(old_tree)
     old_tree.valid[] = false
     check_for_nan(data)
@@ -56,31 +60,35 @@ function BruteTree!(old_tree::BruteTree{V}, data::AbstractVector{V},
     buffer = old_tree.data
     resize!(buffer, length(data))
     buffer === data || copyto!(buffer, data)
-    BruteTree(buffer, metric, false, Ref(true))
+    return BruteTree(buffer, metric, false, Ref(true))
 end
 
 function BruteTree(data::AbstractVecOrMat{T}, metric::PreMetric = Euclidean(); kwargs...) where {T}
     return BruteTree(copy_svec(T, data, Val(size(data, 1))), metric; kwargs...)
 end
 
-function _knn(tree::BruteTree{V},
-                 point::AbstractVector,
-                 best_idxs::Union{Integer, AbstractVector{<:Integer}},
-                 best_dists::Union{Number, AbstractVector},
-                 ::Union{Nothing, AbstractVector},
-                 skip::F,
-                 self_idx::Int=0) where {V, F}
+function _knn(
+        tree::BruteTree{V},
+        point::AbstractVector,
+        best_idxs::Union{Integer, AbstractVector{<:Integer}},
+        best_dists::Union{Number, AbstractVector},
+        ::Union{Nothing, AbstractVector},
+        skip::F,
+        self_idx::Int = 0
+    ) where {V, F}
 
     return knn_kernel!(tree, point, best_idxs, best_dists, skip, false, self_idx)
 end
 
-function knn_kernel!(tree::BruteTree{V},
-                     point::AbstractVector,
-                     best_idxs::Union{Integer, AbstractVector{<:Integer}},
-                     best_dists::Union{Number, AbstractVector},
-                     skip::F,
-                     dedup::Bool,
-                     self_idx::Int=0) where {V, F}
+function knn_kernel!(
+        tree::BruteTree{V},
+        point::AbstractVector,
+        best_idxs::Union{Integer, AbstractVector{<:Integer}},
+        best_dists::Union{Number, AbstractVector},
+        skip::F,
+        dedup::Bool,
+        self_idx::Int = 0
+    ) where {V, F}
     best_dist_1 = first(best_dists)
     for i in 1:length(tree.data)
         if i == self_idx || skip(i)
@@ -96,21 +104,25 @@ function knn_kernel!(tree::BruteTree{V},
     return best_idxs, best_dists
 end
 
-function _inrange(tree::BruteTree,
-                  point::AbstractVector,
-                  radius::Number,
-                  idx_in_ball::IndexSink,
-                  skip::F,) where {F}
+function _inrange(
+        tree::BruteTree,
+        point::AbstractVector,
+        radius::Number,
+        idx_in_ball::IndexSink,
+        skip::F,
+    ) where {F}
     return inrange_kernel!(tree, point, radius, idx_in_ball, skip, nothing)
 end
 
 
-function inrange_kernel!(tree::BruteTree,
-                         point::AbstractVector,
-                         r::Number,
-                         idx_in_ball::IndexSink,
-                         skip::F,
-                         dedup::MaybeBitSet) where {F}
+function inrange_kernel!(
+        tree::BruteTree,
+        point::AbstractVector,
+        r::Number,
+        idx_in_ball::IndexSink,
+        skip::F,
+        dedup::MaybeBitSet
+    ) where {F}
     count = 0
     has_set = dedup !== nothing
     for i in 1:length(tree.data)
@@ -131,7 +143,7 @@ function inrange_kernel!(tree::BruteTree,
 end
 
 function _inrange_pairs(tree::BruteTree{V}, radius::Number, skip::F) where {V, F}
-    pairs = NTuple{2,Int}[]
+    pairs = NTuple{2, Int}[]
     for i in 1:length(tree.data)
         skip(i) && continue
         for j in (i + 1):length(tree.data)

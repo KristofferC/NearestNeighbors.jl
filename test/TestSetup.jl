@@ -6,7 +6,7 @@ using StaticArrays
 using Test
 using LinearAlgebra
 using Distances: Distances, Metric, MinkowskiMetric, Chebyshev, Euclidean, Minkowski, Hamming,
-                 WeightedEuclidean, evaluate, PeriodicEuclidean
+    WeightedEuclidean, evaluate, PeriodicEuclidean
 
 struct CustomMetric1 <: Metric end
 Distances.evaluate(::CustomMetric1, a::AbstractVector, b::AbstractVector) = maximum(abs.(a .- b))
@@ -26,7 +26,7 @@ const trees_with_brute = [BruteTree; trees]
 # against brute force. The metrics are passed by the caller since not every
 # tree type supports every metric.
 function monkey_tests(TreeType, metrics_to_test)
-    @testset "metric" for metric in metrics_to_test
+    return @testset "metric" for metric in metrics_to_test
         @testset "type" for T in (Float32, Float64)
             @testset "knn monkey" begin
                 # Checks that we find existing point in the tree
@@ -35,10 +35,10 @@ function monkey_tests(TreeType, metrics_to_test)
                     dim_data = rand(1:4)
                     size_data = rand(1000:1300)
                     data = rand(T, dim_data, size_data)
-                    for j = 1:5
+                    for j in 1:5
                         tree = TreeType(data, metric; leafsize = rand(1:15))
                         n = rand(1:size_data)
-                        idx, dist = knn(tree, data[:,n], rand(1:30))
+                        idx, dist = knn(tree, data[:, n], rand(1:30))
                         @test issorted(dist) == true
                         @test n == idx[1]
                     end

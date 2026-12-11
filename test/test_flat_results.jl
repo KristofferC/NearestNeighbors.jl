@@ -10,7 +10,7 @@ using Test
     for Tree in (KDTree, BallTree, BruteTree), reorder in (true, false), parallel in (true, false)
         tree = Tree(data; reorder)
         for t in (tree, PeriodicTree(tree, zeros(2), ones(2)), FilteredTree(isodd, tree)),
-            q in (queries, SVector{2}.(eachcol(queries)))
+                q in (queries, SVector{2}.(eachcol(queries)))
             single(f) = [f(queries[:, i]) for i in axes(queries, 2)]
 
             idxs, dists = knn(t, q, 4; parallel)

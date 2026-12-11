@@ -83,3 +83,19 @@ fig
 
 Each sphere is computed from the points below its node, so a child's sphere is
 not necessarily contained in that of its parent.
+
+## A larger example
+
+The `examples` folder of the repository has a [Pluto](https://plutojl.org)
+notebook,
+[`barnes_hut_pluto.jl`](https://github.com/KristofferC/NearestNeighbors.jl/blob/master/examples/barnes_hut_pluto.jl),
+with an interactive Barnes–Hut simulation of two colliding galaxies. A
+`KDTree` is rebuilt with [`KDTree!`](@ref) in every time step, and the
+gravitational forces are computed by walking it with `postorder`, `children`,
+`treeregion` and `leafpoints`. To run it, start Julia in a clone of the
+repository and open the notebook with Pluto:
+
+```julia
+using Pluto
+Pluto.run(notebook = "examples/barnes_hut_pluto.jl")
+```

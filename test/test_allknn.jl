@@ -17,7 +17,7 @@ using Test
     for reorder in (false, true)
         for Tree in trees_with_brute
             # BruteTree doesn't support reorder (no indices field)
-            tree = Tree === BruteTree ? Tree(data) : Tree(data; leafsize=8, reorder)
+            tree = Tree === BruteTree ? Tree(data) : Tree(data; leafsize = 8, reorder)
             for treelike in (tree, PeriodicTree(tree, bounds_min, bounds_max))
                 idxs, dists = allknn(treelike, k)
                 @test length(idxs) == size(data, 2)
@@ -27,7 +27,7 @@ using Test
 
                 # Matches per-point knn with an explicit self-skip (original indices)
                 for i in 1:size(data, 2)
-                    point = SVector{3,Float64}(data[:, i])
+                    point = SVector{3, Float64}(data[:, i])
                     skip_self = x -> x == i
                     exp_idxs, exp_dists = knn(FilteredTree(!skip_self, treelike), point, k)
                     @test idxs[i] == exp_idxs
@@ -48,7 +48,7 @@ end
     for reorder in (false, true)
         for Tree in trees_with_brute
             # BruteTree doesn't support reorder (no indices field)
-            tree = Tree === BruteTree ? Tree(data) : Tree(data; leafsize=8, reorder)
+            tree = Tree === BruteTree ? Tree(data) : Tree(data; leafsize = 8, reorder)
             for treelike in (tree, PeriodicTree(tree, bounds_min, bounds_max))
                 idxs, dists = allnn(treelike)
                 @test length(idxs) == size(data, 2)
@@ -56,7 +56,7 @@ end
 
                 # Matches per-point nn with an explicit self-skip
                 for i in 1:size(data, 2)
-                    point = SVector{3,Float64}(data[:, i])
+                    point = SVector{3, Float64}(data[:, i])
                     skip_self = x -> x == i
                     exp_idx, exp_dist = nn(FilteredTree(!skip_self, treelike), point)
                     @test idxs[i] == exp_idx

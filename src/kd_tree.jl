@@ -1,4 +1,4 @@
-struct KDTree{V <: AbstractVector, M <: MinkowskiMetric, T, TH} <: NNTree{V,M}
+struct KDTree{V <: AbstractVector, M <: MinkowskiMetric, T, TH} <: NNTree{V, M}
     data::Vector{V}
     hyper_rec::HyperRectangle{TH}
     indices::Vector{Int}
@@ -37,14 +37,18 @@ than the ones above.
 
 See also: [`KDTree!`](@ref), [`BallTree`](@ref), [`BruteTree`](@ref).
 """
-function KDTree(data::AbstractVector{V},
-                metric::M = Euclidean();
-                leafsize::Int = 25,
-                reorder::Bool = true,
-                parallel::Bool = default_parallel()) where {V <: AbstractArray, M <: MinkowskiMetric}
+function KDTree(
+        data::AbstractVector{V},
+        metric::M = Euclidean();
+        leafsize::Int = 25,
+        reorder::Bool = true,
+        parallel::Bool = default_parallel()
+    ) where {V <: AbstractArray, M <: MinkowskiMetric}
     check_static_points(KDTree, V)
-    _kdtree_rebuild(data, metric, Vector{Int}(), Vector{eltype(V)}(), Vector{UInt16}(),
-                    Vector{V}(), leafsize, reorder, parallel)
+    return _kdtree_rebuild(
+        data, metric, Vector{Int}(), Vector{eltype(V)}(), Vector{UInt16}(),
+        Vector{V}(), leafsize, reorder, parallel
+    )
 end
 
 """
@@ -63,26 +67,32 @@ See also: [`BallTree!`](@ref), [`BruteTree!`](@ref).
 KDTree!(old_tree::KDTree, data::AbstractMatrix{<:Number}, args...; kwargs...) =
     KDTree!(old_tree, matrix_to_points(old_tree, data), args...; kwargs...)
 
-function KDTree!(old_tree::KDTree{V},
-                 data::AbstractVector{V},
-                 metric::M = old_tree.metric;
-                 leafsize::Int = old_tree.tree_data.leafsize < 1 ? 25 : old_tree.tree_data.leafsize,
-                 reorder::Bool = old_tree.reordered,
-                 parallel::Bool = default_parallel()) where {V <: AbstractArray, M <: MinkowskiMetric}
+function KDTree!(
+        old_tree::KDTree{V},
+        data::AbstractVector{V},
+        metric::M = old_tree.metric;
+        leafsize::Int = old_tree.tree_data.leafsize < 1 ? 25 : old_tree.tree_data.leafsize,
+        reorder::Bool = old_tree.reordered,
+        parallel::Bool = default_parallel()
+    ) where {V <: AbstractArray, M <: MinkowskiMetric}
     check_valid(old_tree)
     old_tree.valid[] = false
     reorderbuffer = harvest_reorderbuffer(old_tree, data, reorder)
-    _kdtree_rebuild(data, metric, old_tree.indices, old_tree.split_vals, old_tree.split_dims,
-                    reorderbuffer, leafsize, reorder, parallel)
+    return _kdtree_rebuild(
+        data, metric, old_tree.indices, old_tree.split_vals, old_tree.split_dims,
+        reorderbuffer, leafsize, reorder, parallel
+    )
 end
 
 # Shared build core for `KDTree` and `KDTree!`: the caller provides the storage
 # (freshly allocated or recycled from an old tree), the core (re)sizes and
 # initializes it, builds the tree and assembles the final object.
-function _kdtree_rebuild(data::AbstractVector{V}, metric::MinkowskiMetric,
-                         indices::Vector{Int}, split_vals::Vector, split_dims::Vector{UInt16},
-                         reorderbuffer::Vector{V}, leafsize::Int,
-                         reorder::Bool, parallel::Bool) where {V}
+function _kdtree_rebuild(
+        data::AbstractVector{V}, metric::MinkowskiMetric,
+        indices::Vector{Int}, split_vals::Vector, split_dims::Vector{UInt16},
+        reorderbuffer::Vector{V}, leafsize::Int,
+        reorder::Bool, parallel::Bool
+    ) where {V}
     # Reject data containing NaNs early to avoid undefined behaviour later on.
     # (Points at infinity are allowed: they only disable pruning of the
     # subtrees that contain them.)
@@ -116,13 +126,15 @@ function _kdtree_rebuild(data::AbstractVector{V}, metric::MinkowskiMetric,
     keys = Vector{eltype(V)}(undef, n_p)
 
     # Call the recursive KDTree builder
-    build_KDTree(1, data, data_reordered, hyper_rec, split_vals, split_dims, indices, indices_reordered,
-                 keys, 1:n_p, tree_data, reorder, parallel)
+    build_KDTree(
+        1, data, data_reordered, hyper_rec, split_vals, split_dims, indices, indices_reordered,
+        keys, 1:n_p, tree_data, reorder, parallel
+    )
     if reorder
         data = data_reordered
     end
 
-    KDTree(data, hyper_rec, indices, metric, split_vals, split_dims, tree_data, reorder, Ref(true))
+    return KDTree(data, hyper_rec, indices, metric, split_vals, split_dims, tree_data, reorder, Ref(true))
 end
 
 function KDTree(data::AbstractVecOrMat{T}, metric::MinkowskiMetric = Euclidean(); kwargs...) where {T <: Number}
@@ -134,19 +146,21 @@ function KDTree(data::AbstractVecOrMat, metric::PreMetric; kwargs...)
     throw(ArgumentError("a KDTree does not support the metric $(nameof(typeof(metric))), use a BallTree or a BruteTree"))
 end
 
-function build_KDTree(index::Int,
-                      data::AbstractVector{V},
-                      data_reordered::Vector{V},
-                      hyper_rec::HyperRectangle,
-                      split_vals::Vector{T},
-                      split_dims::Vector{UInt16},
-                      indices::Vector{Int},
-                      indices_reordered::Vector{Int},
-                      keys::Vector,
-                      range,
-                      tree_data::TreeData,
-                      reorder::Bool,
-                      parallel::Bool) where {V <: AbstractVector, T}
+function build_KDTree(
+        index::Int,
+        data::AbstractVector{V},
+        data_reordered::Vector{V},
+        hyper_rec::HyperRectangle,
+        split_vals::Vector{T},
+        split_dims::Vector{UInt16},
+        indices::Vector{Int},
+        indices_reordered::Vector{Int},
+        keys::Vector,
+        range,
+        tree_data::TreeData,
+        reorder::Bool,
+        parallel::Bool
+    ) where {V <: AbstractVector, T}
     n_p = length(range) # Points left
     if n_p <= tree_data.leafsize
         if reorder
@@ -171,31 +185,41 @@ function build_KDTree(index::Int,
 
     parallel_threshold = 10 * tree_data.leafsize
 
-    if parallel && Threads.nthreads() > 1 && n_p > parallel_threshold
-        left_task = Threads.@spawn build_KDTree(getleft(index), data, data_reordered, hyper_rec_left, split_vals, split_dims,
-                                                indices, indices_reordered, keys, first(range):mid_idx - 1, tree_data, reorder, parallel)
+    return if parallel && Threads.nthreads() > 1 && n_p > parallel_threshold
+        left_task = Threads.@spawn build_KDTree(
+            getleft(index), data, data_reordered, hyper_rec_left, split_vals, split_dims,
+            indices, indices_reordered, keys, first(range):(mid_idx - 1), tree_data, reorder, parallel
+        )
 
-        build_KDTree(getright(index), data, data_reordered, hyper_rec_right, split_vals, split_dims,
-                    indices, indices_reordered, keys, mid_idx:last(range), tree_data, reorder, parallel)
+        build_KDTree(
+            getright(index), data, data_reordered, hyper_rec_right, split_vals, split_dims,
+            indices, indices_reordered, keys, mid_idx:last(range), tree_data, reorder, parallel
+        )
 
         fetch(left_task)
     else
-        build_KDTree(getleft(index), data, data_reordered, hyper_rec_left, split_vals, split_dims,
-                    indices, indices_reordered, keys, first(range):mid_idx - 1, tree_data, reorder, parallel)
+        build_KDTree(
+            getleft(index), data, data_reordered, hyper_rec_left, split_vals, split_dims,
+            indices, indices_reordered, keys, first(range):(mid_idx - 1), tree_data, reorder, parallel
+        )
 
-        build_KDTree(getright(index), data, data_reordered, hyper_rec_right, split_vals, split_dims,
-                    indices, indices_reordered, keys, mid_idx:last(range), tree_data, reorder, parallel)
+        build_KDTree(
+            getright(index), data, data_reordered, hyper_rec_right, split_vals, split_dims,
+            indices, indices_reordered, keys, mid_idx:last(range), tree_data, reorder, parallel
+        )
     end
 end
 
 
-function _knn(tree::KDTree,
-              point::AbstractVector,
-              best_idxs::Union{Integer, AbstractVector{<:Integer}},
-              best_dists::Union{Number, AbstractVector},
-              best_dists_final::Union{Nothing, AbstractVector},
-              skip::F,
-              self_idx::Int=0) where {F}
+function _knn(
+        tree::KDTree,
+        point::AbstractVector,
+        best_idxs::Union{Integer, AbstractVector{<:Integer}},
+        best_dists::Union{Number, AbstractVector},
+        best_dists_final::Union{Nothing, AbstractVector},
+        skip::F,
+        self_idx::Int = 0
+    ) where {F}
     init_min = get_min_distance_no_end(tree.metric, tree.hyper_rec, point)
     best_idxs, best_dists = knn_kernel!(tree, point, best_idxs, best_dists, init_min, skip, false, self_idx)
     best_dists isa Number && return best_idxs, eval_end(tree.metric, best_dists)
@@ -207,10 +231,12 @@ end
 
 # Search the whole tree, `init_min` being the distance from `point` to the
 # bounding box of the tree.
-@inline function knn_kernel!(tree::KDTree, point::AbstractVector,
-                             best_idxs::Union{Integer, AbstractVector{<:Integer}},
-                             best_dists::Union{Number, AbstractVector},
-                             init_min, skip::F, dedup::Bool, self_idx::Int) where {F}
+@inline function knn_kernel!(
+        tree::KDTree, point::AbstractVector,
+        best_idxs::Union{Integer, AbstractVector{<:Integer}},
+        best_dists::Union{Number, AbstractVector},
+        init_min, skip::F, dedup::Bool, self_idx::Int
+    ) where {F}
     side_dists = get_min_distance_contributions(tree.metric, tree.hyper_rec, point)
     return knn_kernel!(tree, 1, point, best_idxs, best_dists, init_min, side_dists, skip, dedup, self_idx)
 end
@@ -220,16 +246,18 @@ end
 # child region differs from that of its parent only along the split dimension,
 # which makes that all that is needed to update `min_dist` on the way down,
 # without keeping track of the region itself.
-function knn_kernel!(tree::KDTree{V},
-                        index::Int,
-                        point::AbstractVector,
-                        best_idxs::Union{Integer, AbstractVector{<:Integer}},
-                        best_dists::Union{Number, AbstractVector},
-                        min_dist,
-                        side_dists::SVector,
-                        skip::F,
-                        dedup::Bool,
-                        self_idx::Int=0) where {V, F}
+function knn_kernel!(
+        tree::KDTree{V},
+        index::Int,
+        point::AbstractVector,
+        best_idxs::Union{Integer, AbstractVector{<:Integer}},
+        best_dists::Union{Number, AbstractVector},
+        min_dist,
+        side_dists::SVector,
+        skip::F,
+        dedup::Bool,
+        self_idx::Int = 0
+    ) where {V, F}
     # At a leaf node. Go through all points in node and add those in range
     if isleaf(tree.tree_data.n_internal_nodes, index)
         return add_points_knn!(best_dists, best_idxs, tree, index, point, false, skip, dedup, self_idx)
@@ -272,7 +300,8 @@ function _inrange(
         radius::Number,
         idx_in_ball::IndexSink,
         skip::F,
-        dedup::MaybeBitSet = nothing) where {F}
+        dedup::MaybeBitSet = nothing
+    ) where {F}
     M = tree.metric
     r = eval_pow(M, radius)
     init_min = get_min_distance_no_end(M, tree.hyper_rec, point)
@@ -299,7 +328,8 @@ function inrange_kernel!(
         min_dist,
         max_dist,
         skip::F,
-        dedup::MaybeBitSet) where {F}
+        dedup::MaybeBitSet
+    ) where {F}
     # At a leaf node. Go through all points in node and add those in range
     if isleaf(tree.tree_data.n_internal_nodes, index)
         return add_points_inrange!(idx_in_ball, tree, index, point, r, skip, dedup)
@@ -368,14 +398,16 @@ end
     end
 end
 
-function _inrange_kdtree_self!(results,
+function _inrange_kdtree_self!(
+        results,
         tree::KDTree,
         idx::Int,
         rect::HyperRectangle,
         other_idx::Int,
         other_rect::HyperRectangle,
         r::Number,
-        skip::F) where {F}
+        skip::F
+    ) where {F}
     idx, rect, other_idx, other_rect = _order_pair(idx, rect, other_idx, other_rect)
 
     min_dist, max_dist = get_min_max_distance(tree.metric, rect, other_rect)
@@ -522,7 +554,7 @@ function _addall_kdtree_self!(results, tree::KDTree, idx::Int, other_idx::Int, s
 end
 
 function _inrange_pairs(tree::KDTree{V}, radius::Number, skip::F) where {V, F}
-    pairs = NTuple{2,Int}[]
+    pairs = NTuple{2, Int}[]
     isempty(tree.data) && return pairs
     root_rect = tree.hyper_rec
     _inrange_kdtree_self!(pairs, tree, 1, root_rect, 1, root_rect, eval_pow(tree.metric, radius), skip)

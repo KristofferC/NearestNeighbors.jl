@@ -9,13 +9,15 @@ using Unitful
 @testset "Unitful support" begin
     strip_units(x::Number) = ustrip(x)
     strip_units(x::AbstractVector) = ustrip.(x)
-    strip_units(x::SVector{N}) where N = SVector{N}(ustrip.(x))
+    strip_units(x::SVector{N}) where {N} = SVector{N}(ustrip.(x))
 
     # Data with units
     m = u"m"
     data_unitful = mapreduce(vcat, range(0.0m, 0.5m; length = 20)) do d
-        [SVector(d, d, d) + v
-        for v in [SVector(1.0m, 2.0m, 3.0m), SVector(2.0m, 3.0m, 4.0m), SVector(10.0m, 10.0m, 10.0m)]]
+        [
+            SVector(d, d, d) + v
+                for v in [SVector(1.0m, 2.0m, 3.0m), SVector(2.0m, 3.0m, 4.0m), SVector(10.0m, 10.0m, 10.0m)]
+        ]
     end
     query_unitful = [1.0m, 2.0m, 3.0m]
     bounds_min_unitful = [0.0m, 0.0m, 0.0m]
@@ -31,10 +33,12 @@ using Unitful
     tree_pairs = Pair{String, Tuple{NNTree, NNTree}}[]
     for TreeType in [KDTree, BallTree, BruteTree]
         push!(tree_pairs, "$TreeType" => (TreeType(data_plain), TreeType(data_unitful)))
-        push!(tree_pairs, "PeriodicTree($TreeType)" => (
-            PeriodicTree(TreeType(data_plain), bounds_min_plain, bounds_max_plain),
-            PeriodicTree(TreeType(data_unitful), bounds_min_unitful, bounds_max_unitful)
-        ))
+        push!(
+            tree_pairs, "PeriodicTree($TreeType)" => (
+                PeriodicTree(TreeType(data_plain), bounds_min_plain, bounds_max_plain),
+                PeriodicTree(TreeType(data_unitful), bounds_min_unitful, bounds_max_unitful),
+            )
+        )
     end
 
     for (name, (tree_plain, tree_unitful)) in tree_pairs

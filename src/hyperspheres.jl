@@ -21,41 +21,49 @@ println("Radius: ", region.r)
 println("Dimension: ", length(region.center))
 ```
 """
-struct HyperSphere{N,T}
-    center::SVector{N,T}
+struct HyperSphere{N, T}
+    center::SVector{N, T}
     r::T
 end
 
-HyperSphere(center::SVector{N,T1}, r) where {N, T1} = HyperSphere(center, convert(T1, r))
+HyperSphere(center::SVector{N, T1}, r) where {N, T1} = HyperSphere(center, convert(T1, r))
 HyperSphere(center::AbstractVector, r) = HyperSphere(SVector{length(center)}(center), r)
 
-@inline function intersects(m::Metric,
-                            s1::HyperSphere{N},
-                            s2::HyperSphere{N}) where {N}
+@inline function intersects(
+        m::Metric,
+        s1::HyperSphere{N},
+        s2::HyperSphere{N}
+    ) where {N}
     d = evaluate(m, s1.center, s2.center)
     return d, d <= s1.r + s2.r
 end
 
-@inline function intersects(m::MinkowskiMetric,
-                            s1::HyperSphere{N},
-                            s2::HyperSphere{N}) where {N}
+@inline function intersects(
+        m::MinkowskiMetric,
+        s1::HyperSphere{N},
+        s2::HyperSphere{N}
+    ) where {N}
     d = evaluate_maybe_end(m, s1.center, s2.center, false)
     return d, d <= eval_pow(m, s1.r + s2.r)
 end
 
-@inline function encloses_fast(d, m::Metric,
-                          s1::HyperSphere{N},
-                          s2::HyperSphere{N}) where {N}
-     if s1.r > s2.r
+@inline function encloses_fast(
+        d, m::Metric,
+        s1::HyperSphere{N},
+        s2::HyperSphere{N}
+    ) where {N}
+    if s1.r > s2.r
         return false
     else
         return d + s1.r <= s2.r
     end
 end
 
-@inline function encloses_fast(d, m::MinkowskiMetric,
-                          s1::HyperSphere{N},
-                          s2::HyperSphere{N}) where {N}
+@inline function encloses_fast(
+        d, m::MinkowskiMetric,
+        s1::HyperSphere{N},
+        s2::HyperSphere{N}
+    ) where {N}
     if s1.r > s2.r
         return false
     else

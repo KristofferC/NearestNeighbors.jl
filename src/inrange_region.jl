@@ -63,8 +63,11 @@ end
 function inrange_region(idxs, tree::NNTree{V}, region::HyperRectangle, skip::F) where {V, F}
     check_valid(tree)
     dim = tree_dimension(tree)
-    dim === nothing || length(region.mins) == dim || throw(ArgumentError(
-        "dimension of the box: $(length(region.mins)) and tree data: $dim must agree"))
+    dim === nothing || length(region.mins) == dim || throw(
+        ArgumentError(
+            "dimension of the box: $(length(region.mins)) and tree data: $dim must agree"
+        )
+    )
     (any(isnan, region.mins) || any(isnan, region.maxes)) &&
         throw(ArgumentError("the box cannot contain NaN values"))
     isempty(tree.data) && return 0
@@ -129,7 +132,7 @@ function inrange_region_node!(tree::KDTree, index::Int, hyper_rec::HyperRectangl
     split_dim = Int(tree.split_dims[index])
     left_region, right_region = split_hyperrectangle(hyper_rec, split_dim, split_val)
     return inrange_region_node!(tree, getleft(index), left_region, mins, maxes, idxs, skip) +
-           inrange_region_node!(tree, getright(index), right_region, mins, maxes, idxs, skip)
+        inrange_region_node!(tree, getright(index), right_region, mins, maxes, idxs, skip)
 end
 
 # The spheres of a `BallTree` can only rule out a box for metrics where the
@@ -152,5 +155,5 @@ function inrange_region_node!(tree::BallTree, index::Int, mins, maxes, idxs, ski
         return add_points_in_box!(idxs, tree, get_leaf_range(tree.tree_data, index), mins, maxes, skip)
     end
     return inrange_region_node!(tree, getleft(index), mins, maxes, idxs, skip) +
-           inrange_region_node!(tree, getright(index), mins, maxes, idxs, skip)
+        inrange_region_node!(tree, getright(index), mins, maxes, idxs, skip)
 end

@@ -3,9 +3,9 @@
 # whose radii are determined from the given metric.
 # The tree uses the triangle inequality to prune the search space
 # when finding the neighbors to a point.
-struct BallTree{V <: AbstractVector,N,T,M <: Metric} <: NNTree{V,M}
+struct BallTree{V <: AbstractVector, N, T, M <: Metric} <: NNTree{V, M}
     data::Vector{V}
-    hyper_spheres::Vector{HyperSphere{N,T}} # Each hyper sphere bounds its children
+    hyper_spheres::Vector{HyperSphere{N, T}} # Each hyper sphere bounds its children
     indices::Vector{Int}                  # Translates from tree index -> point index
     metric::M                             # Metric used for tree
     tree_data::TreeData                   # Some constants needed
@@ -39,17 +39,21 @@ supports, the `KDTree` is usually faster.
 
 See also: [`BallTree!`](@ref), [`BruteTree`](@ref).
 """
-function BallTree(data::AbstractVector{V},
-                  metric::Metric = Euclidean();
-                  leafsize::Int = 25,
-                  reorder::Bool = true,
-                  parallel::Bool = default_parallel()) where {V <: AbstractArray}
+function BallTree(
+        data::AbstractVector{V},
+        metric::Metric = Euclidean();
+        leafsize::Int = 25,
+        reorder::Bool = true,
+        parallel::Bool = default_parallel()
+    ) where {V <: AbstractArray}
     check_static_points(BallTree, V)
     # Bottom up creation of hyper spheres so need spheres even for leafs.
     # Use the float type since sphere centers are centroids (non-integer even for integer data)
-    hyper_spheres = Vector{HyperSphere{length(V),get_T(eltype(V))}}()
-    _balltree_rebuild(data, metric, hyper_spheres, Vector{Int}(),
-                      Vector{V}(), leafsize, reorder, parallel)
+    hyper_spheres = Vector{HyperSphere{length(V), get_T(eltype(V))}}()
+    return _balltree_rebuild(
+        data, metric, hyper_spheres, Vector{Int}(),
+        Vector{V}(), leafsize, reorder, parallel
+    )
 end
 
 """
@@ -68,26 +72,32 @@ See also: [`KDTree!`](@ref), [`BruteTree!`](@ref).
 BallTree!(old_tree::BallTree, data::AbstractMatrix{<:Number}, args...; kwargs...) =
     BallTree!(old_tree, matrix_to_points(old_tree, data), args...; kwargs...)
 
-function BallTree!(old_tree::BallTree{V},
-                   data::AbstractVector{V},
-                   metric::Metric = old_tree.metric;
-                   leafsize::Int = old_tree.tree_data.leafsize < 1 ? 25 : old_tree.tree_data.leafsize,
-                   reorder::Bool = old_tree.reordered,
-                   parallel::Bool = default_parallel()) where {V <: AbstractArray}
+function BallTree!(
+        old_tree::BallTree{V},
+        data::AbstractVector{V},
+        metric::Metric = old_tree.metric;
+        leafsize::Int = old_tree.tree_data.leafsize < 1 ? 25 : old_tree.tree_data.leafsize,
+        reorder::Bool = old_tree.reordered,
+        parallel::Bool = default_parallel()
+    ) where {V <: AbstractArray}
     check_valid(old_tree)
     old_tree.valid[] = false
     reorderbuffer = harvest_reorderbuffer(old_tree, data, reorder)
-    _balltree_rebuild(data, metric, old_tree.hyper_spheres, old_tree.indices,
-                      reorderbuffer, leafsize, reorder, parallel)
+    return _balltree_rebuild(
+        data, metric, old_tree.hyper_spheres, old_tree.indices,
+        reorderbuffer, leafsize, reorder, parallel
+    )
 end
 
 # Shared build core for `BallTree` and `BallTree!`: the caller provides the
 # storage (freshly allocated or recycled from an old tree), the core (re)sizes
 # and initializes it, builds the tree and assembles the final object.
-function _balltree_rebuild(data::AbstractVector{V}, metric::Metric,
-                           hyper_spheres::Vector{<:HyperSphere}, indices::Vector{Int},
-                           reorderbuffer::Vector{V}, leafsize::Int,
-                           reorder::Bool, parallel::Bool) where {V}
+function _balltree_rebuild(
+        data::AbstractVector{V}, metric::Metric,
+        hyper_spheres::Vector{<:HyperSphere}, indices::Vector{Int},
+        reorderbuffer::Vector{V}, leafsize::Int,
+        reorder::Bool, parallel::Bool
+    ) where {V}
     # Reject data containing NaNs early to avoid undefined behaviour later on.
     # (Points at infinity are allowed: they only disable pruning of the
     # subtrees that contain them, see create_bsphere.)
@@ -118,15 +128,17 @@ function _balltree_rebuild(data::AbstractVector{V}, metric::Metric,
         keys = Vector{eltype(V)}(undef, n_p)
 
         # Call the recursive BallTree builder
-        build_BallTree(1, data, data_reordered, hyper_spheres, metric, indices, indices_reordered,
-                       keys, 1:n_p, tree_data, reorder, parallel)
+        build_BallTree(
+            1, data, data_reordered, hyper_spheres, metric, indices, indices_reordered,
+            keys, 1:n_p, tree_data, reorder, parallel
+        )
     end
 
     if reorder
         data = data_reordered
     end
 
-    BallTree(data, hyper_spheres, indices, metric, tree_data, reorder, Ref(true))
+    return BallTree(data, hyper_spheres, indices, metric, tree_data, reorder, Ref(true))
 end
 
 function BallTree(data::AbstractVecOrMat{T}, metric::Metric = Euclidean(); kwargs...) where {T <: Number}
@@ -135,23 +147,29 @@ end
 
 function BallTree(data::AbstractVecOrMat, metric::PreMetric; kwargs...)
     metric isa Metric && throw(MethodError(BallTree, (data, metric)))
-    throw(ArgumentError("a BallTree needs a `Metric`, which satisfies the triangle inequality, " *
-                        "got the `PreMetric` $(nameof(typeof(metric))). Use a BruteTree"))
+    throw(
+        ArgumentError(
+            "a BallTree needs a `Metric`, which satisfies the triangle inequality, " *
+                "got the `PreMetric` $(nameof(typeof(metric))). Use a BruteTree"
+        )
+    )
 end
 
 # Recursive function to build the tree.
-function build_BallTree(index::Int,
-                        data::AbstractVector{V},
-                        data_reordered::Vector{V},
-                        hyper_spheres::Vector{HyperSphere{N,T}},
-                        metric::Metric,
-                        indices::Vector{Int},
-                        indices_reordered::Vector{Int},
-                        keys::Vector,
-                        range::UnitRange{Int},
-                        tree_data::TreeData,
-                        reorder::Bool,
-                        parallel::Bool) where {V <: AbstractVector, N, T}
+function build_BallTree(
+        index::Int,
+        data::AbstractVector{V},
+        data_reordered::Vector{V},
+        hyper_spheres::Vector{HyperSphere{N, T}},
+        metric::Metric,
+        indices::Vector{Int},
+        indices_reordered::Vector{Int},
+        keys::Vector,
+        range::UnitRange{Int},
+        tree_data::TreeData,
+        reorder::Bool,
+        parallel::Bool
+    ) where {V <: AbstractVector, N, T}
 
     n_points = length(range) # Points left
     if n_points <= tree_data.leafsize
@@ -178,23 +196,31 @@ function build_BallTree(index::Int,
     parallel_threshold = 10 * tree_data.leafsize
 
     if parallel && Threads.nthreads() > 1 && n_points > parallel_threshold
-        left_task = Threads.@spawn build_BallTree(getleft(index), data, data_reordered, hyper_spheres, metric,
-                                                  indices, indices_reordered, keys, first(range):mid_idx - 1,
-                                                  tree_data, reorder, parallel)
+        left_task = Threads.@spawn build_BallTree(
+            getleft(index), data, data_reordered, hyper_spheres, metric,
+            indices, indices_reordered, keys, first(range):(mid_idx - 1),
+            tree_data, reorder, parallel
+        )
 
-        build_BallTree(getright(index), data, data_reordered, hyper_spheres, metric,
-                      indices, indices_reordered, keys, mid_idx:last(range),
-                      tree_data, reorder, parallel)
+        build_BallTree(
+            getright(index), data, data_reordered, hyper_spheres, metric,
+            indices, indices_reordered, keys, mid_idx:last(range),
+            tree_data, reorder, parallel
+        )
 
         wait(left_task)
     else
-        build_BallTree(getleft(index), data, data_reordered, hyper_spheres, metric,
-                       indices, indices_reordered, keys, first(range):mid_idx - 1,
-                       tree_data, reorder, parallel)
+        build_BallTree(
+            getleft(index), data, data_reordered, hyper_spheres, metric,
+            indices, indices_reordered, keys, first(range):(mid_idx - 1),
+            tree_data, reorder, parallel
+        )
 
-        build_BallTree(getright(index), data, data_reordered, hyper_spheres, metric,
-                      indices, indices_reordered, keys, mid_idx:last(range),
-                      tree_data, reorder, parallel)
+        build_BallTree(
+            getright(index), data, data_reordered, hyper_spheres, metric,
+            indices, indices_reordered, keys, mid_idx:last(range),
+            tree_data, reorder, parallel
+        )
     end
 
     # Finally create the bounding hyper sphere from the points of the node.
@@ -203,28 +229,32 @@ function build_BallTree(index::Int,
     # searches prune less. It is also not robust: rounding in its center can
     # leave points outside of it by more than its radius when the points are
     # far away from the origin compared to the distances between them.
-    hyper_spheres[index] = create_bsphere(data, metric, indices, range)
+    return hyper_spheres[index] = create_bsphere(data, metric, indices, range)
 end
 
-function _knn(tree::BallTree,
-              point::AbstractVector,
-              best_idxs::Union{Integer, AbstractVector{<:Integer}},
-              best_dists::Union{Number, AbstractVector},
-              ::Union{Nothing, AbstractVector},
-              skip::F,
-              self_idx::Int=0) where {F}
+function _knn(
+        tree::BallTree,
+        point::AbstractVector,
+        best_idxs::Union{Integer, AbstractVector{<:Integer}},
+        best_dists::Union{Number, AbstractVector},
+        ::Union{Nothing, AbstractVector},
+        skip::F,
+        self_idx::Int = 0
+    ) where {F}
     return knn_kernel!(tree, 1, point, best_idxs, best_dists, skip, false, self_idx)
 end
 
 
-function knn_kernel!(tree::BallTree{V},
-                     index::Int,
-                     point::AbstractArray,
-                     best_idxs::Union{Integer, AbstractVector{<:Integer}},
-                     best_dists::Union{Number, AbstractVector},
-                     skip::F,
-                     dedup::Bool,
-                     self_idx::Int=0) where {V, F}
+function knn_kernel!(
+        tree::BallTree{V},
+        index::Int,
+        point::AbstractArray,
+        best_idxs::Union{Integer, AbstractVector{<:Integer}},
+        best_dists::Union{Number, AbstractVector},
+        skip::F,
+        dedup::Bool,
+        self_idx::Int = 0
+    ) where {V, F}
     if isleaf(tree.tree_data.n_internal_nodes, index)
         return add_points_knn!(best_dists, best_idxs, tree, index, point, true, skip, dedup, self_idx)
     end
@@ -264,23 +294,27 @@ function knn_kernel!(tree::BallTree{V},
     return best_idxs, best_dists
 end
 
-function _inrange(tree::BallTree{V},
-                  point::AbstractVector,
-                  radius::Number,
-                  idx_in_ball::IndexSink,
-                  skip::F) where {V, F}
+function _inrange(
+        tree::BallTree{V},
+        point::AbstractVector,
+        radius::Number,
+        idx_in_ball::IndexSink,
+        skip::F
+    ) where {V, F}
     T = promote_type(eltype(V), eltype(point), typeof(radius))
     ball = HyperSphere(SVector{length(V), T}(point), convert(T, radius)) # The "query ball"
     return inrange_kernel!(tree, 1, point, ball, idx_in_ball, skip, nothing) # Call the recursive range finder
 end
 
-function inrange_kernel!(tree::BallTree,
-                         index::Int,
-                         point::AbstractVector,
-                         query_ball::HyperSphere,
-                         idx_in_ball::IndexSink,
-                         skip::F,
-                         dedup::MaybeBitSet) where {F}
+function inrange_kernel!(
+        tree::BallTree,
+        index::Int,
+        point::AbstractVector,
+        query_ball::HyperSphere,
+        idx_in_ball::IndexSink,
+        skip::F,
+        dedup::MaybeBitSet
+    ) where {F}
 
     if index > length(tree.hyper_spheres)
         return 0
@@ -307,13 +341,13 @@ function inrange_kernel!(tree::BallTree,
         return addall(tree, index, idx_in_ball, skip, dedup)
     else
         # Recursively call the left and right sub tree.
-        return inrange_kernel!(tree,  getleft(index), point, query_ball, idx_in_ball, skip, dedup) +
-               inrange_kernel!(tree, getright(index), point, query_ball, idx_in_ball, skip, dedup)
+        return inrange_kernel!(tree, getleft(index), point, query_ball, idx_in_ball, skip, dedup) +
+            inrange_kernel!(tree, getright(index), point, query_ball, idx_in_ball, skip, dedup)
     end
 end
 
 # Add every pair from two subtrees without distance checks once their bounds are fully inside the radius
-function _addall_balltree_self!(results::Vector{NTuple{2,Int}}, tree::BallTree, idx::Int, other_idx::Int, skip::F) where {F}
+function _addall_balltree_self!(results::Vector{NTuple{2, Int}}, tree::BallTree, idx::Int, other_idx::Int, skip::F) where {F}
     leaf_here = isleaf(tree.tree_data.n_internal_nodes, idx)
     leaf_other = isleaf(tree.tree_data.n_internal_nodes, other_idx)
     if leaf_here
@@ -342,7 +376,7 @@ function _addall_balltree_self!(results::Vector{NTuple{2,Int}}, tree::BallTree, 
 end
 
 # Add all pairs between two leaf nodes when every combination is known to be within the radius
-function _addall_balltree_self_leaf_pairs!(results::Vector{NTuple{2,Int}}, tree::BallTree, leaf_idx::Int, other_leaf_idx::Int, skip)
+function _addall_balltree_self_leaf_pairs!(results::Vector{NTuple{2, Int}}, tree::BallTree, leaf_idx::Int, other_leaf_idx::Int, skip)
     point_range = get_leaf_range(tree.tree_data, leaf_idx)
     if leaf_idx == other_leaf_idx
         @inbounds for i in point_range
@@ -376,7 +410,7 @@ function _addall_balltree_self_leaf_pairs!(results::Vector{NTuple{2,Int}}, tree:
 end
 
 # Add only the leaf pairs that satisfy the radius when bounds overlap but are not fully enclosed
-function _add_balltree_self_leaf_pairs!(results::Vector{NTuple{2,Int}}, tree::BallTree, leaf_idx::Int, other_leaf_idx::Int, r::Number, skip)
+function _add_balltree_self_leaf_pairs!(results::Vector{NTuple{2, Int}}, tree::BallTree, leaf_idx::Int, other_leaf_idx::Int, r::Number, skip)
     point_range = get_leaf_range(tree.tree_data, leaf_idx)
     is_minkowski = tree.metric isa MinkowskiMetric
     r_cmp = is_minkowski ? eval_pow(tree.metric, r) : r
@@ -417,12 +451,14 @@ function _add_balltree_self_leaf_pairs!(results::Vector{NTuple{2,Int}}, tree::Ba
     return
 end
 
-function _inrange_balltree_self!(results::Vector{NTuple{2,Int}},
+function _inrange_balltree_self!(
+        results::Vector{NTuple{2, Int}},
         tree::BallTree,
         idx::Int,
         other_idx::Int,
         r::Number,
-        skip::F) where {F}
+        skip::F
+    ) where {F}
     if idx > other_idx
         idx, other_idx = other_idx, idx
     end
@@ -465,7 +501,7 @@ function _inrange_balltree_self!(results::Vector{NTuple{2,Int}},
 end
 
 function _inrange_pairs(tree::BallTree{V}, radius::Number, skip::F) where {V, F}
-    pairs = NTuple{2,Int}[]
+    pairs = NTuple{2, Int}[]
     isempty(tree.data) && return pairs
     _inrange_balltree_self!(pairs, tree, 1, 1, radius, skip)
     return pairs

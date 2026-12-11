@@ -17,12 +17,16 @@ using Test
                 @test knn!(ib, db, t, q, 8; maxdist = r) == (idxs[keep], dists[keep])
             end
             idxs, dists = knn(t, queries, 8)
-            @test knn(t, queries, 8; maxdist = 0.2) == ([i[d .< 0.2] for (i, d) in zip(idxs, dists)],
-                                                         [d[d .< 0.2] for d in dists])
+            @test knn(t, queries, 8; maxdist = 0.2) == (
+                [i[d .< 0.2] for (i, d) in zip(idxs, dists)],
+                [d[d .< 0.2] for d in dists],
+            )
         end
         idxs, dists = allknn(tree, 4)
-        @test allknn(tree, 4; maxdist = 0.1) == ([i[d .< 0.1] for (i, d) in zip(idxs, dists)],
-                                                  [d[d .< 0.1] for d in dists])
+        @test allknn(tree, 4; maxdist = 0.1) == (
+            [i[d .< 0.1] for (i, d) in zip(idxs, dists)],
+            [d[d .< 0.1] for d in dists],
+        )
     end
     tree = KDTree(data)
     @test_throws ArgumentError knn(tree, queries, 3; maxdist = -1.0)

@@ -8,9 +8,11 @@ using Distances: Hamming
     for T in (Float64, Float32), dim in (1, 2, 3, 5), reorder in (true, false)
         data = rand(T, dim, 500)
         brute = BruteTree(data)
-        trees = (KDTree(data; leafsize = 7, reorder), KDTree(data, Chebyshev(); reorder),
-                 BallTree(data; leafsize = 7, reorder), BallTree(data, Cityblock(); reorder),
-                 BallTree(data, Hamming(); reorder), brute)
+        trees = (
+            KDTree(data; leafsize = 7, reorder), KDTree(data, Chebyshev(); reorder),
+            BallTree(data; leafsize = 7, reorder), BallTree(data, Cityblock(); reorder),
+            BallTree(data, Hamming(); reorder), brute,
+        )
         for _ in 1:20
             a, b = rand(T, dim) .* T(1.4) .- T(0.2), rand(T, dim) .* T(1.4) .- T(0.2)
             mins, maxes = min.(a, b), max.(a, b)
