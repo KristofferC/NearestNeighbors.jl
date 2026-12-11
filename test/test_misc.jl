@@ -80,6 +80,74 @@ end
     end
 end
 
+@testset "selection of the split position" begin
+    select_keys! = NearestNeighbors.select_keys!
+    for trial in 1:500
+        n = rand(1:300)
+        # Few distinct values make ties (and pivots equal to the minimum) common
+        keys = rand(Bool) ? rand(n) : Float64.(rand(0:rand(1:5), n))
+        rand() < 0.2 && (keys[rand(1:n)] = Inf)
+        rand() < 0.2 && (keys[rand(1:n)] = -Inf)
+        lo = rand(1:n); hi = rand(lo:n); k = rand(lo:hi)
+        orig = copy(keys)
+        perm = collect(1:n)
+        select_keys!(keys, perm, k, lo, hi)
+        @test all(<=(keys[k]), view(keys, lo:k))
+        @test all(>=(keys[k]), view(keys, k:hi))
+        @test keys[k] == sort(orig[lo:hi])[k - lo + 1]
+        # The permutation follows the keys and nothing outside the range moves
+        @test keys == orig[perm]
+        @test isperm(perm)
+        @test perm[1:lo-1] == 1:lo-1 && perm[hi+1:end] == hi+1:n
+    end
+    @test_throws ErrorException select_keys!([1.0, 2.0], [1, 2], 3, 1, 2)
+end
+
+@testset "bounding regions enclose their points" begin
+    subtree_range = NearestNeighbors.subtree_range
+    for dim in (1, 2, 5), n in (1, 7, 100, 333), leafsize in (1, 3, 10), reorder in (false, true)
+        data = rand(dim, n)
+        n > 3 && (data[:, 2] = data[:, 3]) # duplicate point
+        points = [SVector{dim}(data[:, i]) for i in 1:n]
+        for metric in (Euclidean(), Chebyshev(), Cityblock(), Minkowski(3.5), Hamming())
+            tree = BallTree(data, metric; leafsize, reorder)
+            td = tree.tree_data
+            for index in 1:td.last_full_node
+                sphere = tree.hyper_spheres[index]
+                @test all(z -> metric(points[tree.indices[z]], sphere.center) <= sphere.r,
+                          subtree_range(td, index))
+            end
+        end
+        tree = KDTree(data; leafsize, reorder)
+        @test tree.hyper_rec.mins == vec(minimum(data, dims=2))
+        @test tree.hyper_rec.maxes == vec(maximum(data, dims=2))
+    end
+end
+
+@testset "points far from the origin" begin
+    # The distances between the points are close to the resolution of their
+    # coordinates. Bounding regions must still enclose their points (the
+    # spheres of a BallTree used to lose points to rounding in their centers).
+    for T in (Float32, Float64), dim in (1, 2, 3), leafsize in (1, 3, 10), reorder in (false, true)
+        offset = T === Float32 ? T(4000) : T(2)^40
+        resolution = eps(offset)
+        data = rand(T, dim, 500) .* (200 * resolution) .+ offset
+        queries = rand(T, dim, 50) .* (200 * resolution) .+ offset
+        brute = BruteTree(data)
+        for Tree in (KDTree, BallTree)
+            tree = Tree(data; leafsize, reorder)
+            # The squared distances are whole multiples of the squared
+            # resolution, which these radii stay clear of
+            for radius in (6.5, 25.5, 100.5) .* resolution
+                @test inrange(tree, queries, radius, true) == inrange(brute, queries, radius, true)
+                @test inrangecount(tree, queries, radius) == inrangecount(brute, queries, radius)
+            end
+            @test knn(tree, queries, 5, true)[2] == knn(brute, queries, 5, true)[2]
+            @test nn(tree, queries)[2] == nn(brute, queries)[2]
+        end
+    end
+end
+
 @testset "parallel construction" begin
     # parallel=true must produce a tree identical to a serial build
     # (also exercises the Threads.@spawn path even with a single thread)

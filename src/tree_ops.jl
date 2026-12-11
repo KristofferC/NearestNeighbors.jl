@@ -116,34 +116,70 @@ function reorder_data!(data_reordered::Vector{V}, data::AbstractVector{V}, index
     end
 end
 
-@inline maybe_update_index(v::AbstractVector, i, val) = (v[i] = val; v)
-@inline maybe_update_index(v::Number, i, val) = val
-
 # Checks the distance function and add those points that are among the k best.
 # Uses a heap for fast insertion.
+#
+# `dedup` is set by searches that can come across the same point more than once
+# (the periodic images of a `PeriodicTree`), see `add_neighbor!`.
 @inline function add_points_knn!(best_dists::Union{Number, AbstractVector},
                                  best_idxs::Union{Integer, AbstractVector{<:Integer}},
                                  tree::NNTree, index::Int, point::AbstractVector,
                                  do_end::Bool, skip::F,
-                                 dedup::MaybeBitSet, self_idx::Int=0) where {F}
-    has_set = dedup !== nothing
+                                 dedup::Bool, self_idx::Int=0) where {F}
+    metric = tree.metric
+    # Only take the square root of the distances that make it into the result
+    defer_end = do_end && has_exact_eval_pow(metric)
+    best_dist_1 = first(best_dists)
+    threshold = defer_end ? eval_pow(metric, best_dist_1) : best_dist_1
     for z in get_leaf_range(tree.tree_data, index)
         orig_idx = tree.indices[z]
         if orig_idx == self_idx || skip(orig_idx)
             continue
         end
         idx = tree.reordered ? z : orig_idx
-        dist_d = evaluate_maybe_end(tree.metric, tree.data[idx], point, do_end)
-        handled, best_idxs, best_dists = update_existing_neighbor!(dedup, idx, dist_d, best_idxs, best_dists)
-        handled && continue
-        best_dist_1 = first(best_dists)
-        if dist_d < best_dist_1
-            has_set && push!(dedup, idx)
-            best_dists = maybe_update_index(best_dists, 1, dist_d)
-            best_idxs = maybe_update_index(best_idxs, 1, idx)
-            best_dists isa AbstractVector && percolate_down!(best_dists, best_idxs, dist_d, idx)
+        dist_d = evaluate_maybe_end(metric, tree.data[idx], point, do_end && !defer_end)
+        if dist_d < threshold
+            if defer_end
+                dist_end = eval_end(metric, dist_d)
+                # Rounding in `eval_pow` can let a tie through
+                dist_end < best_dist_1 || continue
+                best_idxs, best_dists = add_neighbor!(best_idxs, best_dists, idx, dist_end, dedup)
+            else
+                best_idxs, best_dists = add_neighbor!(best_idxs, best_dists, idx, dist_d, dedup)
+            end
+            best_dist_1 = first(best_dists)
+            threshold = defer_end ? eval_pow(metric, best_dist_1) : best_dist_1
         end
     end
+    return best_idxs, best_dists
+end
+
+# Metrics for which `x < y` implies `eval_pow(x) <= eval_pow(y)` and
+# `eval_pow(x) < eval_pow(y)` implies `eval_end(eval_pow(x)) <= y` in floating
+# point arithmetic, such that distances can be compared before `eval_end`
+# without missing a neighbor. Squaring and the square root are correctly
+# rounded, general powers are not.
+has_exact_eval_pow(::Metric) = false
+has_exact_eval_pow(::Union{Euclidean, WeightedEuclidean}) = true
+
+# Record the point `idx` at distance `dist`, which is closer than the current
+# worst neighbor (the root of the heap).
+@inline add_neighbor!(::Integer, ::Number, idx::Int, dist, ::Bool) = idx, dist
+
+@inline function add_neighbor!(best_idxs::AbstractVector{<:Integer}, best_dists::AbstractVector,
+                               idx::Int, dist, dedup::Bool)
+    if dedup
+        # The point might already be a neighbor through another periodic
+        # image. Keep the smallest of its distances instead of adding it twice.
+        pos = findfirst(==(idx), best_idxs)
+        if pos !== nothing
+            if dist < best_dists[pos]
+                percolate_down!(best_dists, best_idxs, dist, idx, pos, length(best_dists))
+            end
+            return best_idxs, best_dists
+        end
+    end
+    percolate_down!(best_dists, best_idxs, dist, idx)
     return best_idxs, best_dists
 end
 
@@ -154,11 +190,15 @@ end
 # This will probably prevent SIMD and other optimizations so some care is needed
 # to evaluate if it is worth it.
 @inline function add_points_inrange!(idx_in_ball::Union{Nothing, AbstractVector{<:Integer}}, tree::NNTree,
-                                     index::Int, point::AbstractVector, r::Number, skip::Function,
-                                     dedup::MaybeBitSet)
+                                     index::Int, point::AbstractVector, r::Number, skip::F,
+                                     dedup::MaybeBitSet) where {F}
+    leaf_range = get_leaf_range(tree.tree_data, index)
+    if idx_in_ball !== nothing && dedup === nothing && length(leaf_range) <= 64
+        return add_points_inrange_branchless!(idx_in_ball, tree, leaf_range, point, r, skip)
+    end
     count = 0
     has_set = dedup !== nothing
-    for z in get_leaf_range(tree.tree_data, index)
+    for z in leaf_range
         if skip(tree.indices[z])
             continue
         end
@@ -175,6 +215,37 @@ end
     return count
 end
 
+# Whether a point is in range is close to a coin flip in the leaves at the
+# boundary of the search region, which makes a branch on it expensive, while in
+# the other leaves that are visited usually no point at all is in range.
+# Handle both well by first recording the outcome of the range checks in a
+# bitmask, which needs no branch per point. If any point is in range, a second
+# pass stores every index but only advances the write position past those in
+# range, again without branching.
+@inline function add_points_inrange_branchless!(idx_in_ball::AbstractVector{<:Integer}, tree::NNTree,
+                                                leaf_range::UnitRange{Int}, point::AbstractVector,
+                                                r::Number, skip::F) where {F}
+    mask = zero(UInt64)
+    bit = one(UInt64)
+    for z in leaf_range
+        idx = tree.reordered ? z : tree.indices[z]
+        in_range = !skip(tree.indices[z]) && check_in_range(tree.metric, tree.data[idx], point, r)
+        mask |= ifelse(in_range, bit, zero(UInt64))
+        bit <<= 1
+    end
+    mask == 0 && return 0
+    count = count_ones(mask)
+    n = length(idx_in_ball)
+    resize!(idx_in_ball, n + length(leaf_range))
+    for z in leaf_range
+        @inbounds idx_in_ball[n + 1] = tree.reordered ? z : tree.indices[z]
+        n += (mask & 1) % Int
+        mask >>= 1
+    end
+    resize!(idx_in_ball, n)
+    return count
+end
+
 function check_in_range(metric::Metric, x1, x2, r)
     evaluate(metric, x1, x2) <= r
 end
@@ -186,64 +257,28 @@ end
 
 # Add all points in this subtree since we have determined
 # they are all within the desired range
-function addall(tree::NNTree, index::Int, idx_in_ball::Union{Nothing, Vector{<:Integer}}, skip::Function,
-                dedup::MaybeBitSet)
-    tree_data = tree.tree_data
-    if idx_in_ball === nothing && skip === Returns(false) && dedup === nothing
-        return subtree_npoints(tree_data, index)
+function addall(tree::NNTree, index::Int, idx_in_ball::Union{Nothing, Vector{<:Integer}}, skip::F,
+                dedup::MaybeBitSet) where {F}
+    range = subtree_range(tree.tree_data, index)
+    if skip === Returns(false) && dedup === nothing
+        if idx_in_ball !== nothing
+            append!(idx_in_ball, tree.reordered ? range : view(tree.indices, range))
+        end
+        return length(range)
     end
-    if isleaf(tree_data.n_internal_nodes, index)
-        count = 0
-        has_set = dedup !== nothing
-        for z in get_leaf_range(tree_data, index)
-            if skip(tree.indices[z])
-                continue
-            end
-            idx = tree.reordered ? z : tree.indices[z]
-            if has_set && idx in dedup
-                continue
-            end
-            has_set && push!(dedup, idx)
-            count += 1
-            idx_in_ball !== nothing && push!(idx_in_ball, idx)
+    count = 0
+    has_set = dedup !== nothing
+    for z in range
+        if skip(tree.indices[z])
+            continue
         end
-        return count
-    else
-        return addall(tree, getleft(index), idx_in_ball, skip, dedup) +
-               addall(tree, getright(index), idx_in_ball, skip, dedup)
+        idx = tree.reordered ? z : tree.indices[z]
+        if has_set && idx in dedup
+            continue
+        end
+        has_set && push!(dedup, idx)
+        count += 1
+        idx_in_ball !== nothing && push!(idx_in_ball, idx)
     end
-end
-
-@inline function update_existing_neighbor!(dedup::MaybeBitSet, idx::Int, dist_d,
-                                           best_idxs::AbstractVector{<:Integer}, best_dists::AbstractVector)
-    dedup === nothing && return false, best_idxs, best_dists
-    if idx in dedup
-        pos = findfirst(==(idx), best_idxs)
-        if pos === nothing
-            delete!(dedup, idx)
-            return false, best_idxs, best_dists
-        end
-        if dist_d < best_dists[pos]
-            best_dists[pos] = dist_d
-            percolate_down!(best_dists, best_idxs, dist_d, idx, pos, length(best_dists))
-        end
-        return true, best_idxs, best_dists
-    end
-    return false, best_idxs, best_dists
-end
-
-@inline function update_existing_neighbor!(dedup::MaybeBitSet, idx::Int, dist_d,
-                                           best_idxs::Integer, best_dists::Number)
-    dedup === nothing && return false, best_idxs, best_dists
-    if idx in dedup
-        if best_idxs != idx
-            delete!(dedup, idx)
-            return false, best_idxs, best_dists
-        end
-        if dist_d < best_dists
-            return true, best_idxs, dist_d
-        end
-        return true, best_idxs, best_dists
-    end
-    return false, best_idxs, best_dists
+    return count
 end

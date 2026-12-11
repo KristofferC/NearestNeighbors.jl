@@ -1,7 +1,7 @@
 check_radius(r) = r < zero(r) && throw(ArgumentError("the query radius r must be ≧ 0"))
 
 """
-    inrange(tree::NNTree, points, radius) -> indices
+    inrange(tree::NNTree, points, radius [, sortres=false, skip=always_false]) -> indices
 
 Find all the points in the tree which are closer than `radius` to `points`.
 
@@ -9,6 +9,8 @@ Find all the points in the tree which are closer than `radius` to `points`.
 - `tree`: The tree instance
 - `points`: Query point(s) - can be a vector (single point), matrix (multiple points), or vector of vectors
 - `radius`: Search radius
+- `sortres`: If `true`, the indices are returned in sorted order (default: `false`)
+- `skip`: Optional predicate function to skip points based on their index (default: `always_false`)
 
 # Returns
 - `indices`: Vector of indices of points within the radius
@@ -24,12 +26,21 @@ function inrange(tree::NNTree,
     check_for_nan_in_points(points)
     check_radius(radius)
 
-    idxs = [Vector{Int}() for _ in 1:length(points)]
-
+    idxs = Vector{Vector{Int}}(undef, length(points))
+    buffer = Int[]
     for i in 1:length(points)
-        inrange_point!(tree, points[i], radius, sortres, idxs[i], skip)
+        idxs[i] = inrange_point_copy!(buffer, tree, points[i], radius, sortres, skip)
     end
     return idxs
+end
+
+# Collect the result for a point in `buffer`, which is reused between the
+# points of a batched query, and return a copy of it. This allocates each
+# result once at its final size instead of growing it one index at a time.
+@inline function inrange_point_copy!(buffer::Vector{Int}, tree, point, radius, sortres, skip::F) where {F}
+    empty!(buffer)
+    inrange_point!(tree, point, radius, sortres, buffer, skip)
+    return copy(buffer)
 end
 
 inrange_point!(tree, point, radius, sortres, idx, skip::F) where {F} = _inrange_point!(tree, point, radius, sortres, idx, skip)
@@ -49,7 +60,7 @@ function _inrange_point!(tree, point, radius, sortres, idx, skip::F) where {F}
 end
 
 """
-    inrange!(idxs, tree, point, radius)
+    inrange!(idxs, tree, point, radius [, sortres=false, skip=always_false])
 
 Same functionality as `inrange` but stores the results in the input vector `idxs`.
 Useful to avoid allocations or specify the element type of the output vector.
@@ -59,10 +70,12 @@ Useful to avoid allocations or specify the element type of the output vector.
 - `tree`: The tree instance
 - `point`: Query point
 - `radius`: Search radius
+- `sortres`: If `true`, the indices are returned in sorted order (default: `false`)
+- `skip`: Optional predicate function to skip points based on their index (default: `always_false`)
 
 See also: `inrange`, `inrangecount`.
 """
-function inrange!(idxs::AbstractVector, tree::NNTree{V}, point::AbstractVector{T}, radius::Number, sortres=false, skip=Returns(false)) where {V, T <: Number}
+function inrange!(idxs::AbstractVector, tree::NNTree{V}, point::AbstractVector{T}, radius::Number, sortres=false, skip::F=Returns(false)) where {V, T <: Number, F}
     check_input(tree, point)
     check_for_nan_in_points(point)
     check_radius(radius)
@@ -71,13 +84,13 @@ function inrange!(idxs::AbstractVector, tree::NNTree{V}, point::AbstractVector{T
     return idxs
 end
 
-function inrange(tree::NNTree{V}, point::AbstractVector{T}, radius::Number, sortres=false) where {V, T <: Number}
-    return inrange!(Int[], tree, point, radius, sortres)
+function inrange(tree::NNTree{V}, point::AbstractVector{T}, radius::Number, sortres=false, skip::F=Returns(false)) where {V, T <: Number, F}
+    return inrange!(Int[], tree, point, radius, sortres, skip)
 end
 
-function inrange(tree::NNTree{V}, points::AbstractMatrix{T}, radius::Number, sortres=false) where {V, T <: Number}
+function inrange(tree::NNTree{V}, points::AbstractMatrix{T}, radius::Number, sortres=false, skip::F=Returns(false)) where {V, T <: Number, F}
     dim = size(points, 1)
-    inrange_matrix(tree, points, radius, Val(dim), sortres)
+    inrange_matrix(tree, points, radius, Val(dim), sortres, skip)
 end
 
 function inrange_matrix(tree::NNTree{V}, points::AbstractMatrix{T}, radius::Number, ::Val{dim}, sortres, skip::F=Returns(false)) where {V, T <: Number, dim, F}
@@ -86,11 +99,11 @@ function inrange_matrix(tree::NNTree{V}, points::AbstractMatrix{T}, radius::Numb
     check_for_nan_in_points(points)
     check_radius(radius)
     n_points = size(points, 2)
-    idxs = [Vector{Int}() for _ in 1:n_points]
-
+    idxs = Vector{Vector{Int}}(undef, n_points)
+    buffer = Int[]
     for i in 1:n_points
         point = SVector{dim,T}(ntuple(j -> points[j, i], Val(dim)))
-        inrange_point!(tree, point, radius, sortres, idxs[i], skip)
+        idxs[i] = inrange_point_copy!(buffer, tree, point, radius, sortres, skip)
     end
     return idxs
 end

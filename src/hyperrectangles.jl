@@ -37,19 +37,14 @@ end
 function compute_bbox(data::AbstractVector{V}) where {V <: AbstractVector}
     T = eltype(V)
     n_dim = length(V)
-    maxes = zeros(MVector{n_dim, T})
-    mins = zeros(MVector{n_dim, T})
-    @inbounds for j in 1:n_dim
-        dim_max = typemin(T)
-        dim_min = typemax(T)
-        for k in eachindex(data)
-            dim_max = max(data[k][j], dim_max)
-            dim_min = min(data[k][j], dim_min)
-        end
-        maxes[j] = dim_max
-        mins[j] = dim_min
+    mins = fill(typemax(T), SVector{n_dim, T})
+    maxes = fill(typemin(T), SVector{n_dim, T})
+    @inbounds for k in eachindex(data)
+        p = SVector{n_dim, T}(data[k])
+        mins = min.(mins, p)
+        maxes = max.(maxes, p)
     end
-    return HyperRectangle(SVector(mins), SVector(maxes))
+    return HyperRectangle(mins, maxes)
 end
 
 @inline distance_function_max(vald, maxd, mind) = max(abs(maxd - vald), abs(vald - mind))
@@ -71,6 +66,14 @@ get_max_distance_no_end(m, rec, point) =
 
 get_min_distance_no_end(m, rec, point) =
     get_min_max_distance_no_end(distance_function_min, m, rec, point)
+
+# What each dimension contributes to the smallest possible distance (before
+# weighting, see `eval_diff`) between `point` and `rec`
+@inline function get_min_distance_contributions(m::Metric, rec::HyperRectangle{V}, point::AbstractVector) where {V}
+    return SVector(ntuple(Val(length(V))) do dim
+        @inbounds eval_pow(m, distance_function_min(point[dim], rec.maxes[dim], rec.mins[dim]))
+    end)
+end
 
 @inline function update_new_min(M::Metric, old_min, hyper_rec, p_dim, split_dim, split_val)
     @inbounds begin
@@ -109,19 +112,6 @@ function get_min_max_distance(m::Metric, r1::HyperRectangle{V}, r2::HyperRectang
         max_acc = eval_reduce(m, max_acc, max_op)
     end
     return min_acc, max_acc
-end
-
-# Compute per-dimension contributions for max distance
-function get_max_distance_contributions(m::Metric, rec::HyperRectangle{V}, point::AbstractVector{T}) where {V,T}
-    p = Distances.parameters(m)
-    sample_op = p === nothing ? eval_op(m, zero(T), zero(T)) : eval_op(m, zero(T), zero(T), p[1])
-    ResultV = SVector{length(V), typeof(sample_op)}
-    return ResultV(
-        @inbounds begin
-                v = distance_function_max(point[dim], rec.maxes[dim], rec.mins[dim])
-                p === nothing ? eval_op(m, v, zero(T)) : eval_op(m, v, zero(T), p[dim])
-            end for dim in eachindex(point)
-    )
 end
 
 # Compute single dimension contribution for max distance

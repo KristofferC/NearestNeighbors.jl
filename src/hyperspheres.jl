@@ -1,5 +1,3 @@
-const NormMetric = Union{Euclidean,Chebyshev,Cityblock,Minkowski,WeightedEuclidean,WeightedCityblock,WeightedMinkowski,Mahalanobis}
-
 """
     HyperSphere{N,T}
 
@@ -45,13 +43,6 @@ end
     return d, d <= eval_pow(m, s1.r + s2.r)
 end
 
-@inline function encloses(m::Metric,
-                          s1::HyperSphere{N},
-                          s2::HyperSphere{N}) where {N}
-    evaluate(m, s1.center, s2.center) + s1.r <= s2.r
-end
-
-
 @inline function encloses_fast(d, m::Metric,
                           s1::HyperSphere{N},
                           s2::HyperSphere{N}) where {N}
@@ -72,24 +63,6 @@ end
     end
 end
 
-@inline function interpolate(::NormMetric,
-                             c1::V,
-                             c2::V,
-                             x,
-                             d) where {V <: AbstractVector}
-    alpha = x / d
-    center = (1 - alpha) * c1 + alpha * c2
-    return center, true
-end
-
-@inline function interpolate(::Metric,
-                             c1::V,
-                             ::V,
-                             ::Any,
-                             ::Any) where {V <: AbstractVector}
-    return c1, false
-end
-
 # Computes a bounding sphere for a set of points
 function create_bsphere(data::AbstractVector{V}, metric::Metric, indices::Vector{Int}, range) where {V}
     T = get_T(eltype(V))
@@ -108,40 +81,25 @@ function create_bsphere(data::AbstractVector{V}, metric::Metric, indices::Vector
     end
     center = n_finite == 0 ? acc : acc * (one(T) / n_finite)
     # float: metrics like Hamming return integer distances which have no eps
-    r = float(maximum(evaluate(metric, data[indices[i]], center) for i in range))
+    r = float(max_distance(metric, data, indices, range, center))
     if isfinite(r) # eps(Inf) is NaN
         r += eps(r)
     end
     return HyperSphere(center, r)
 end
 
-# Creates a bounding sphere from two other spheres
-function create_bsphere(m::Metric,
-                        s1::HyperSphere{N,T},
-                        s2::HyperSphere{N,T}) where {N, T}
-    if encloses(m, s1, s2)
-        return HyperSphere(s2.center, s2.r)
-    elseif encloses(m, s2, s1)
-        return HyperSphere(s1.center, s1.r)
-    end
+# Largest distance from `center` to the points in `range`
+max_distance(metric::Metric, data, indices, range, center) =
+    maximum(evaluate(metric, data[indices[i]], center) for i in range)
 
-    # Compute the distance x along a geodesic from s1.center to s2.center
-    # where the new center should be placed (note that 0 <= x <= d because
-    # neither s1 nor s2 contains the other)
-    dist = evaluate(m, s1.center, s2.center)
-    x = (s2.r - s1.r + dist) / 2
-    center, is_exact_center = interpolate(m, s1.center, s2.center, x, dist)
-    if is_exact_center
-        rad = (s2.r + s1.r + dist) / 2
-    else
-        rad = max(s1.r + evaluate(m, s1.center, center), s2.r + evaluate(m, s2.center, center))
-    end
+# The final step of these metrics (e.g. the square root) is monotonic, so it
+# only has to be applied to the largest value.
+max_distance(metric::MinkowskiMetric, data, indices, range, center) =
+    eval_end(metric, maximum(evaluate_maybe_end(metric, data[indices[i]], center, false) for i in range))
 
-    return HyperSphere(SVector{N,T}(center), rad)
-end
-
-function distance_to_sphere(metric::Metric, point, sphere::HyperSphere)
-    dist = evaluate(metric, point, sphere.center) - sphere.r
+# Smallest possible distance to a point inside `sphere`, given the distance to its center
+@inline function distance_to_sphere(center_dist, sphere::HyperSphere)
+    dist = center_dist - sphere.r
     return max(zero(eltype(dist)), dist)
 end
 

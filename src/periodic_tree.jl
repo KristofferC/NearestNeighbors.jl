@@ -145,11 +145,6 @@ get_tree(tree::PeriodicTree) = tree.tree
     end)
 end
 
-@inline function periodic_lower_bound(tree::NNTree, metric_value)
-    tree isa KDTree ? metric_value : eval_end(tree.metric, metric_value)
-end
-
-
 function Base.show(io::IO, tree::PeriodicTree{V}) where {V}
     println(io, "Periodic Tree: $(typeof(tree.tree))")
 
@@ -173,6 +168,16 @@ function Base.show(io::IO, tree::PeriodicTree{V}) where {V}
     print(io,   "  Reordered: ", tree.tree.reordered)
 end
 
+# A point is at infinite distance if any of its periodic images is
+function has_infinite_distance(tree::PeriodicTree, x, point)
+    canonical_point = canonicalize_point(tree, point)
+    for combo in tree.combos
+        point_shifted = canonical_point + tree.box_widths .* combo
+        isinf(evaluate_maybe_end(tree.tree.metric, x, point_shifted, false)) && return true
+    end
+    return false
+end
+
 function _knn(tree::PeriodicTree{V,M},
     point::AbstractVector,
     best_idxs::Union{Integer, AbstractVector{<:Integer}},
@@ -181,53 +186,79 @@ function _knn(tree::PeriodicTree{V,M},
     skip::F,
     self_idx::Int=0) where {V, M, F}
 
-    dedup_state = BitSet()
+    inner_tree = tree.tree
+    metric = inner_tree.metric
     # Search all periodic mirror boxes
     # Each combo represents a different "image" of the periodic box
     # e.g., (0,0) = original, (1,0) = shifted right by box_width, (-1,1) = shifted left and up
     canonical_point = canonicalize_point(tree, point)
-    for combo in tree.combos
+    for (i, combo) in enumerate(tree.combos)
         # Create the shift vector: multiply box dimensions by the combo coefficients
         shift_vector = tree.box_widths .* combo
         # Create a "mirror image" of the query point in this periodic box
         point_shifted = canonical_point + shift_vector
-
-        # Calculate minimum distance from shifted point to the original bounding box
-        min_dist_to_canonical = get_min_distance_no_end(tree.tree.metric, tree.bbox, point_shifted)
+        # A point of the tree is only come across once per image
+        dedup = i > 1
 
         # Optimization: Skip mirror boxes that can't improve current results.
-        # Compare distances in the same metric domain as the underlying tree.
-        # If minimum possible distance is >= current k-th nearest distance, skip this mirror box
-        lower_bound = periodic_lower_bound(tree.tree, min_dist_to_canonical)
-        best_dist_1 = first(best_dists)
-        if lower_bound >= best_dist_1
-            continue
-        end
-
-        # Search the underlying tree with the shifted query point
-        if tree.tree isa KDTree
-            best_idxs, best_dists = knn_kernel!(tree.tree, 1, point_shifted, best_idxs, best_dists, min_dist_to_canonical, tree.tree.hyper_rec, skip, dedup_state, self_idx)
-        elseif tree.tree isa BallTree
-            best_idxs, best_dists = knn_kernel!(tree.tree, 1, point_shifted, best_idxs, best_dists, skip, dedup_state, self_idx)
+        # If the smallest possible distance from the shifted point to any point
+        # of the tree is >= current k-th nearest distance, skip this mirror box.
+        # Distances are compared in the same metric domain as the underlying tree.
+        if inner_tree isa KDTree
+            min_dist = get_min_distance_no_end(metric, inner_tree.hyper_rec, point_shifted)
+            min_dist >= first(best_dists) && continue
+            best_idxs, best_dists = knn_kernel!(inner_tree, point_shifted, best_idxs, best_dists, min_dist, skip, dedup, self_idx)
         else
-            @assert tree.tree isa BruteTree
-            best_idxs, best_dists = knn_kernel!(tree.tree, point_shifted, best_idxs, best_dists, skip, dedup_state, self_idx)
+            min_dist = eval_end(metric, get_min_distance_no_end(metric, tree.bbox, point_shifted))
+            min_dist >= first(best_dists) && continue
+            if inner_tree isa BallTree
+                best_idxs, best_dists = knn_kernel!(inner_tree, 1, point_shifted, best_idxs, best_dists, skip, dedup, self_idx)
+            else
+                @assert inner_tree isa BruteTree
+                best_idxs, best_dists = knn_kernel!(inner_tree, point_shifted, best_idxs, best_dists, skip, dedup, self_idx)
+            end
         end
     end
 
     # For KDTree, we need to finalize the distance calculations
     # This is because KDTree uses squared distances internally for efficiency
-    if tree.tree isa KDTree
+    if inner_tree isa KDTree
         if best_dists isa Number
-            best_dists = eval_end(tree.tree.metric, best_dists)
+            best_dists = eval_end(metric, best_dists)
         else
             @simd for i in eachindex(best_dists)
-                @inbounds best_dists_final[i] = eval_end(tree.tree.metric, best_dists[i])
+                @inbounds best_dists_final[i] = eval_end(metric, best_dists[i])
             end
             return best_idxs, best_dists_final
         end
     end
     return best_idxs, best_dists
+end
+
+# Whether a point of the tree can be within `radius` of more than one periodic
+# image of a query point, in which case a range search has to keep track of the
+# points it has found.
+#
+# Two images are at least one box width apart along some periodic dimension, so
+# for the norm induced metrics their distance is at least that of the closest
+# pair of images along a single dimension. By the triangle inequality a point
+# can only be within `radius` of both if that distance is at most twice the
+# radius (the margin makes up for rounding in the distance computations).
+function periodic_images_overlap(tree::PeriodicTree, radius::Number)
+    metric = tree.tree.metric
+    metric isa MinkowskiMetric || return true
+    # Not a norm, the triangle inequality does not hold
+    metric isa Union{Minkowski, WeightedMinkowski} && metric.p < 1 && return true
+    widths = tree.box_widths
+    origin = zero(widths)
+    for dim in eachindex(widths)
+        iszero(widths[dim]) && continue # not periodic
+        image_dist = evaluate(metric, setindex(origin, widths[dim], dim), origin)
+        if !(2 * radius < 0.99 * image_dist)
+            return true
+        end
+    end
+    return false
 end
 
 function _inrange(tree::PeriodicTree{V},
@@ -236,7 +267,9 @@ function _inrange(tree::PeriodicTree{V},
     idx_in_ball::Union{Nothing, Vector{<:Integer}},
     skip::F) where {V, F}
 
-    dedup_state = BitSet()
+    inner_tree = tree.tree
+    metric = inner_tree.metric
+    dedup_state = periodic_images_overlap(tree, radius) ? BitSet() : nothing
     total = 0
     # Search all periodic mirror boxes for points within the given radius
     canonical_point = canonicalize_point(tree, point)
@@ -246,30 +279,30 @@ function _inrange(tree::PeriodicTree{V},
         # Create a "mirror image" of the query point
         point_shifted = canonical_point + shift_vector
 
+        if inner_tree isa KDTree
+            # Skips the mirror box if it is too far away from the points in the tree
+            total += _inrange(inner_tree, point_shifted, radius, idx_in_ball, skip, dedup_state)
+            continue
+        end
+
         # Performance optimization: skip mirror boxes that are too far away
         # If the closest possible point in the original box is farther than radius,
         # then no points in this mirror box can be within radius
-        min_dist_to_bbox = get_min_distance_no_end(tree.tree.metric, tree.bbox, point_shifted)
-        if eval_end(tree.tree.metric, min_dist_to_bbox) > radius
+        min_dist_to_bbox = get_min_distance_no_end(metric, tree.bbox, point_shifted)
+        if eval_end(metric, min_dist_to_bbox) > radius
             continue
         end
 
         # Search the underlying tree with the shifted query point
-        if tree.tree isa KDTree
-            # KDTree requires additional distance computation parameters
-            max_dist_contribs = get_max_distance_contributions(tree.tree.metric, tree.bbox, point_shifted)
-            max_dist = tree.tree.metric isa Chebyshev ? maximum(max_dist_contribs) : sum(max_dist_contribs)
-            total += inrange_kernel!(tree.tree, 1, point_shifted, eval_pow(tree.tree.metric, radius), idx_in_ball,
-                          tree.tree.hyper_rec, min_dist_to_bbox, max_dist_contribs, max_dist, skip, dedup_state)
-        elseif tree.tree isa BallTree
+        if inner_tree isa BallTree
             # BallTree uses a hypersphere for range queries
             T = promote_type(eltype(V), eltype(point_shifted), typeof(radius))
             ball = HyperSphere(SVector{length(V), T}(point_shifted), convert(T, radius))
-            total += inrange_kernel!(tree.tree, 1, point_shifted, ball, idx_in_ball, skip, dedup_state)
+            total += inrange_kernel!(inner_tree, 1, point_shifted, ball, idx_in_ball, skip, dedup_state)
         else
-            @assert tree.tree isa BruteTree
+            @assert inner_tree isa BruteTree
             # BruteTree has the simplest interface
-            total += inrange_kernel!(tree.tree, point_shifted, radius, idx_in_ball, skip, dedup_state)
+            total += inrange_kernel!(inner_tree, point_shifted, radius, idx_in_ball, skip, dedup_state)
         end
     end
 

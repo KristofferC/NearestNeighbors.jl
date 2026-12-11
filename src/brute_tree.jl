@@ -69,7 +69,7 @@ function _knn(tree::BruteTree{V},
                  skip::F,
                  self_idx::Int=0) where {V, F}
 
-    return knn_kernel!(tree, point, best_idxs, best_dists, skip, nothing, self_idx)
+    return knn_kernel!(tree, point, best_idxs, best_dists, skip, false, self_idx)
 end
 
 function knn_kernel!(tree::BruteTree{V},
@@ -77,23 +77,18 @@ function knn_kernel!(tree::BruteTree{V},
                      best_idxs::Union{Integer, AbstractVector{<:Integer}},
                      best_dists::Union{Number, AbstractVector},
                      skip::F,
-                     dedup::MaybeBitSet,
+                     dedup::Bool,
                      self_idx::Int=0) where {V, F}
-    has_set = dedup !== nothing
+    best_dist_1 = first(best_dists)
     for i in 1:length(tree.data)
         if i == self_idx || skip(i)
             continue
         end
 
         dist_d = evaluate(tree.metric, tree.data[i], point)
-        handled, best_idxs, best_dists = update_existing_neighbor!(dedup, i, dist_d, best_idxs, best_dists)
-        handled && continue
-        best_dist_1 = first(best_dists)
         if dist_d < best_dist_1
-            has_set && push!(dedup, i)
-            best_dists = maybe_update_index(best_dists, 1, dist_d)
-            best_idxs = maybe_update_index(best_idxs, 1, i)
-            best_dists isa AbstractVector && percolate_down!(best_dists, best_idxs, dist_d, i)
+            best_idxs, best_dists = add_neighbor!(best_idxs, best_dists, i, dist_d, dedup)
+            best_dist_1 = first(best_dists)
         end
     end
     return best_idxs, best_dists
@@ -112,8 +107,8 @@ function inrange_kernel!(tree::BruteTree,
                          point::AbstractVector,
                          r::Number,
                          idx_in_ball::Union{Nothing, Vector{<:Integer}},
-                         skip::Function,
-                         dedup::MaybeBitSet)
+                         skip::F,
+                         dedup::MaybeBitSet) where {F}
     count = 0
     has_set = dedup !== nothing
     for i in 1:length(tree.data)

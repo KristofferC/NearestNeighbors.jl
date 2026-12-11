@@ -10,7 +10,8 @@ end
 Compute the nearest neighbor for every point stored in `tree`, excluding each
 point itself. Returns two vectors of length `npoints` containing the neighbor
 index and distance for each point.
-Throws `ArgumentError` if any point has no eligible neighbor with a finite distance.
+Infinite distances are allowed; candidates with `NaN` distances are excluded.
+Throws `ArgumentError` if any point has no eligible neighbor.
 """
 function allnn(tree::NNTree{V}, skip::F=Returns(false)) where {V, F<:Function}
     check_valid(tree)
@@ -24,8 +25,8 @@ function allnn(tree::NNTree{V}, skip::F=Returns(false)) where {V, F<:Function}
 
     for i in 1:n_points
         orig_idx = inner_tree.reordered ? inner_tree.indices[i] : i
-        best_idx, best_dist = _knn(tree, inner_tree.data[i], -1, dist_typemax(inner_tree), nothing, skip, orig_idx)
-        best_idx == -1 && throw(ArgumentError("no neighbor with finite distance found for point $orig_idx after skipping candidates"))
+        best_idx, best_dist = nn_search(tree, inner_tree.data[i], skip, orig_idx)
+        best_idx == -1 && throw(ArgumentError("no neighbor found for point $orig_idx after excluding skipped candidates and NaN distances"))
         idxs[orig_idx] = inner_tree.reordered ? inner_tree.indices[best_idx] : best_idx
         dists[orig_idx] = best_dist
     end
@@ -38,8 +39,8 @@ end
 
 Compute up to `k` nearest neighbors for every point stored in `tree`, excluding
 each point itself. Returns two vectors of length `npoints`, each containing a
-vector of at most `k` neighbor indices and distances, respectively. Only neighbors
-with finite distances that were not skipped are returned. Set
+vector of at most `k` neighbor indices and distances, respectively. Infinite
+distances are allowed; skipped candidates and `NaN` distances are excluded. Set
 `sortres=true` to order neighbors by distance.
 """
 function allknn(tree::NNTree{V}, k::Int, sortres=false, skip::F=Returns(false)) where {V, F<:Function}
@@ -67,7 +68,8 @@ end
 Performs a lookup of the `k` nearest neighbors to the `points` from the data
 in the `tree`.
 
-Returns at most `k` neighbors with finite distances that were not skipped.
+Returns at most `k` neighbors that were not skipped and whose distances are not
+`NaN`. Infinite distances are allowed.
 If fewer than `k` such neighbors exist, the result vectors are shorter; if none
 exist, both vectors are empty.
 
@@ -115,7 +117,7 @@ function _knn_point!(tree::NNTree{V}, point::AbstractVector{T}, sortres, dist_fi
 
     _, ret_dists = _knn(tree, point, idx, dist_internal, dist_final, skip, self_idx)
     # Unfilled heap entries have infinite distance and remain at the root.
-    # Remember this before sorting moves them to the end of the result.
+    # Remember this before they are filled or sorting moves them.
     has_unfilled = first(idx) == -1
     # Trees that finalize distances themselves (KDTree) return `dist_final`;
     # for the others convert the internal distances into the output vector.
@@ -123,12 +125,16 @@ function _knn_point!(tree::NNTree{V}, point::AbstractVector{T}, sortres, dist_fi
         copyto!(dist_final, ret_dists)
     end
 
+    # Unfilled entries already hold an infinite distance, so neighbors at
+    # infinite distance only need their index recorded.
+    has_unfilled && fill_infinite_neighbors!(idx, tree, point, skip, self_idx)
+
     # Removing unfilled entries changes the heap topology. Sort while the
     # heap is still intact, then compact the sorted result.
     sortres && heap_sort_inplace!(dist_final, idx)
     if has_unfilled
         # Remove unfilled entries before translating through the index permutation,
-        # whether candidates were skipped or had non-finite distances.
+        # whether candidates were skipped or had NaN distances.
         j = 0
         @inbounds for t in eachindex(idx)
             if idx[t] != -1
@@ -137,17 +143,57 @@ function _knn_point!(tree::NNTree{V}, point::AbstractVector{T}, sortres, dist_fi
                 dist_final[j] = dist_final[t]
             end
         end
-        # Check both buffers before shrinking either, so that a fixed-size
-        # buffer cannot leave them with different lengths.
-        applicable(resize!, idx, j) && applicable(resize!, dist_final, j) ||
-            throw_not_resizable(j, length(idx))
-        resize!(idx, j)
-        resize!(dist_final, j)
+        if j < length(idx)
+            # Check both buffers before shrinking either, so that a fixed-size
+            # buffer cannot leave them with different lengths.
+            applicable(resize!, idx, j) && applicable(resize!, dist_final, j) ||
+                throw_not_resizable(j, length(idx))
+            resize!(idx, j)
+            resize!(dist_final, j)
+        end
     end
     if inner_tree.reordered
         for j in eachindex(idx)
             @inbounds idx[j] = inner_tree.indices[idx[j]]
         end
+    end
+    return
+end
+
+# Cold path of the kNN searches. The search kernels only record a candidate
+# whose distance is below the current bound, which starts out infinite, so a
+# candidate at infinite distance is never recorded. That keeps the kernels
+# free of extra comparisons, and it only matters when a search ends with fewer
+# neighbors than requested: the candidates at infinite distance are then the
+# remaining eligible ones, all tied, and a linear scan finds them.
+#
+# Returns the index into the tree's data of the first such candidate at or
+# after `start`, or -1 if there is none. Candidates with a NaN distance
+# (e.g. Inf - Inf) are not eligible.
+@noinline function next_infinite_neighbor(tree::NNTree, point, skip::F, self_idx::Int, start::Int) where {F}
+    inner_tree = get_tree(tree)
+    for i in start:length(inner_tree.data)
+        orig_idx = inner_tree.reordered ? inner_tree.indices[i] : i
+        (orig_idx == self_idx || skip(orig_idx)) && continue
+        has_infinite_distance(tree, inner_tree.data[i], point) && return i
+    end
+    return -1
+end
+
+has_infinite_distance(tree::NNTree, x, point) =
+    isinf(evaluate_maybe_end(tree.metric, x, point, false))
+
+# Record neighbors at infinite distance in the unfilled entries of `idx`.
+function fill_infinite_neighbors!(idx::AbstractVector{<:Integer}, tree::NNTree, point, skip::F, self_idx::Int) where {F}
+    slot = findfirst(==(-1), idx)
+    candidate = 0
+    while slot !== nothing
+        candidate = next_infinite_neighbor(tree, point, skip, self_idx, candidate + 1)
+        candidate == -1 && return
+        # Already a neighbor through a periodic image at finite distance
+        candidate in idx && continue
+        idx[slot] = candidate
+        slot = findnext(==(-1), idx, slot + 1)
     end
     return
 end
@@ -179,6 +225,7 @@ function knn!(idxs::AbstractVector{<:Integer}, dists::AbstractVector, tree::NNTr
     check_input(tree, point)
     check_for_nan_in_points(point)
     check_k(tree, k)
+    Base.require_one_based_indexing(idxs, dists)
     length(idxs) == k || throw(ArgumentError("idxs must be of length k"))
     length(dists) == k || throw(ArgumentError("dists must be of length k"))
     knn_point!(tree, point, sortres, dists, idxs, skip)
@@ -217,8 +264,9 @@ end
     nn(tree::NNTree, points [, skip]) -> indices, distances
 
 Performs a lookup of the single nearest neighbor to the `point(s)` from the data.
-Throws `ArgumentError` if a query has no neighbor with a finite distance after
-applying the skip predicate.
+Infinite distances are allowed; candidates with `NaN` distances are excluded.
+Throws `ArgumentError` if a query has no eligible neighbor after applying the
+skip predicate.
 
 # Arguments
 - `tree`: The tree instance
@@ -238,9 +286,20 @@ function nn(tree::NNTree{V}, point::AbstractVector{T}, skip::F=Returns(false)) w
     return nn_point(tree, point, skip)
 end
 
+# Single-neighbor search shared by `nn` and `allnn`. Returns the index into the
+# tree's data (-1 if there is no eligible neighbor) and the distance.
+@inline function nn_search(tree::NNTree, point, skip::F, self_idx::Int) where {F}
+    best_idx, best_dist = _knn(tree, point, -1, dist_typemax(get_tree(tree)), nothing, skip, self_idx)
+    if best_idx == -1
+        # `best_dist` is still infinite, the distance of such a neighbor
+        best_idx = next_infinite_neighbor(tree, point, skip, self_idx, 1)
+    end
+    return best_idx, best_dist
+end
+
 function nn_point(tree::NNTree, point, skip::F) where {F}
-    best_idx, best_dist = _knn(tree, point, -1, dist_typemax(get_tree(tree)), nothing, skip, 0)
-    best_idx == -1 && throw(ArgumentError("no neighbor with finite distance found after applying the skip predicate"))
+    best_idx, best_dist = nn_search(tree, point, skip, 0)
+    best_idx == -1 && throw(ArgumentError("no neighbor found after excluding skipped candidates and NaN distances"))
     inner_tree = get_tree(tree)
     final_idx = inner_tree.reordered ? inner_tree.indices[best_idx] : best_idx
     return final_idx, best_dist

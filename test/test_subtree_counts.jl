@@ -1,6 +1,6 @@
 module TestSubtreeCounts
 using NearestNeighbors, StaticArrays, Test
-using NearestNeighbors: TreeData, subtree_npoints, get_leaf_range
+using NearestNeighbors: TreeData, subtree_npoints, subtree_range, get_leaf_range
 
 function count_leaves(td, index)
     if index > td.n_internal_nodes
@@ -15,6 +15,41 @@ end
         td = TreeData(fill(SVector(0.0), n), leafsize)
         for index in 1:td.last_full_node
             @test subtree_npoints(td, index) == count_leaves(td, index)
+        end
+    end
+end
+
+function collect_leaves(td, index)
+    if index > td.n_internal_nodes
+        return collect(get_leaf_range(td, index))
+    end
+    return vcat(collect_leaves(td, 2index), collect_leaves(td, 2index + 1))
+end
+
+@testset "Subtrees own a contiguous range of points" begin
+    @test isempty(subtree_range(TreeData(SVector{1,Float64}[], 2), 1))
+    for n in 1:100, leafsize in 1:16
+        td = TreeData(fill(SVector(0.0), n), leafsize)
+        @test subtree_range(td, 1) == 1:n
+        for index in 1:td.last_full_node
+            @test subtree_range(td, index) == collect_leaves(td, index)
+        end
+    end
+end
+
+@testset "Enclosed subtrees are added in full" begin
+    # A radius that encloses whole subtrees but not the entire tree
+    data = rand(2, 300)
+    for Tree in (KDTree, BallTree), leafsize in (1, 4, 25), reorder in (false, true)
+        tree = Tree(data; leafsize, reorder)
+        brute = BruteTree(data)
+        for radius in (0.3, 0.6, 2.0), skip in (Returns(false), iseven)
+            point = [0.4, 0.6]
+            expected = inrange(brute, [point], radius, true, skip)[1]
+            @test inrange(tree, [point], radius, true, skip)[1] == expected
+            @test inrangecount(tree, point, radius, skip) == length(expected)
+            idxs = Int32[]
+            @test inrange!(idxs, tree, point, radius, true, skip) == expected
         end
     end
 end

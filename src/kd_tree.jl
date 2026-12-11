@@ -103,9 +103,12 @@ function _kdtree_rebuild(data::AbstractVector{V}, metric::MinkowskiMetric,
     # Create first bounding hyper rectangle that bounds all the input points
     hyper_rec = compute_bbox(data)
 
+    # Scratch space for the coordinates that the nodes are split along
+    keys = Vector{eltype(V)}(undef, n_p)
+
     # Call the recursive KDTree builder
     build_KDTree(1, data, data_reordered, hyper_rec, split_vals, split_dims, indices, indices_reordered,
-                 1:n_p, tree_data, reorder, parallel)
+                 keys, 1:n_p, tree_data, reorder, parallel)
     if reorder
         data = data_reordered
     end
@@ -147,6 +150,7 @@ function build_KDTree(index::Int,
                       split_dims::Vector{UInt16},
                       indices::Vector{Int},
                       indices_reordered::Vector{Int},
+                      keys::Vector,
                       range,
                       tree_data::TreeData,
                       reorder::Bool,
@@ -163,9 +167,10 @@ function build_KDTree(index::Int,
 
     split_dim = argmax(d -> hyper_rec.maxes[d] - hyper_rec.mins[d], 1:length(V))
 
-    select_spec!(indices, mid_idx, first(range), last(range), data, split_dim)
+    gather_keys!(keys, data, indices, range, split_dim)
+    select_keys!(keys, indices, mid_idx, first(range), last(range))
 
-    split_val = data[indices[mid_idx]][split_dim]
+    split_val = keys[mid_idx]
 
     split_vals[index] = split_val
     split_dims[index] = split_dim
@@ -176,18 +181,18 @@ function build_KDTree(index::Int,
 
     if parallel && Threads.nthreads() > 1 && n_p > parallel_threshold
         left_task = Threads.@spawn build_KDTree(getleft(index), data, data_reordered, hyper_rec_left, split_vals, split_dims,
-                                                indices, indices_reordered, first(range):mid_idx - 1, tree_data, reorder, parallel)
+                                                indices, indices_reordered, keys, first(range):mid_idx - 1, tree_data, reorder, parallel)
 
         build_KDTree(getright(index), data, data_reordered, hyper_rec_right, split_vals, split_dims,
-                    indices, indices_reordered, mid_idx:last(range), tree_data, reorder, parallel)
+                    indices, indices_reordered, keys, mid_idx:last(range), tree_data, reorder, parallel)
 
         fetch(left_task)
     else
         build_KDTree(getleft(index), data, data_reordered, hyper_rec_left, split_vals, split_dims,
-                    indices, indices_reordered, first(range):mid_idx - 1, tree_data, reorder, parallel)
+                    indices, indices_reordered, keys, first(range):mid_idx - 1, tree_data, reorder, parallel)
 
         build_KDTree(getright(index), data, data_reordered, hyper_rec_right, split_vals, split_dims,
-                    indices, indices_reordered, mid_idx:last(range), tree_data, reorder, parallel)
+                    indices, indices_reordered, keys, mid_idx:last(range), tree_data, reorder, parallel)
     end
 end
 
@@ -200,7 +205,7 @@ function _knn(tree::KDTree,
               skip::F,
               self_idx::Int=0) where {F}
     init_min = get_min_distance_no_end(tree.metric, tree.hyper_rec, point)
-    best_idxs, best_dists = knn_kernel!(tree, 1, point, best_idxs, best_dists, init_min, tree.hyper_rec, skip, nothing, self_idx)
+    best_idxs, best_dists = knn_kernel!(tree, point, best_idxs, best_dists, init_min, skip, false, self_idx)
     best_dists isa Number && return best_idxs, eval_end(tree.metric, best_dists)
     @simd for i in eachindex(best_dists)
         @inbounds best_dists_final[i] = eval_end(tree.metric, best_dists[i])
@@ -208,15 +213,30 @@ function _knn(tree::KDTree,
     return best_idxs, best_dists_final
 end
 
+# Search the whole tree, `init_min` being the distance from `point` to the
+# bounding box of the tree.
+@inline function knn_kernel!(tree::KDTree, point::AbstractVector,
+                             best_idxs::Union{Integer, AbstractVector{<:Integer}},
+                             best_dists::Union{Number, AbstractVector},
+                             init_min, skip::F, dedup::Bool, self_idx::Int) where {F}
+    side_dists = get_min_distance_contributions(tree.metric, tree.hyper_rec, point)
+    return knn_kernel!(tree, 1, point, best_idxs, best_dists, init_min, side_dists, skip, dedup, self_idx)
+end
+
+# `min_dist` is the smallest possible distance from `point` to the region of
+# the node `index` and `side_dists` what each dimension contributes to it. A
+# child region differs from that of its parent only along the split dimension,
+# which makes that all that is needed to update `min_dist` on the way down,
+# without keeping track of the region itself.
 function knn_kernel!(tree::KDTree{V},
                         index::Int,
                         point::AbstractVector,
                         best_idxs::Union{Integer, AbstractVector{<:Integer}},
                         best_dists::Union{Number, AbstractVector},
                         min_dist,
-                        hyper_rec::HyperRectangle,
+                        side_dists::SVector,
                         skip::F,
-                        dedup::MaybeBitSet,
+                        dedup::Bool,
                         self_idx::Int=0) where {V, F}
     # At a leaf node. Go through all points in node and add those in range
     if isleaf(tree.tree_data.n_internal_nodes, index)
@@ -224,37 +244,32 @@ function knn_kernel!(tree::KDTree{V},
     end
 
     split_dim = Int(tree.split_dims[index]) # Int: setindex on SVector requires Int on older StaticArrays
-    p_dim = point[split_dim]
-    split_val = tree.split_vals[index]
-    split_diff = p_dim - split_val
-    M = tree.metric
-    left_region, right_region = split_hyperrectangle(hyper_rec, split_dim, split_val)
-    left_idx = getleft(index)
-    right_idx = getright(index)
+    split_diff = point[split_dim] - tree.split_vals[index]
     # Point is to the right of the split value
     if split_diff > zero(split_diff)
-        close = right_idx
-        far = left_idx
-        hyper_rec_far = left_region
-        hyper_rec_close = right_region
+        close = getright(index)
+        far = getleft(index)
     else
-        close = left_idx
-        far = right_idx
-        hyper_rec_far = right_region
-        hyper_rec_close = left_region
+        close = getleft(index)
+        far = getright(index)
     end
-    # Always call closer sub tree
-    best_idxs, best_dists = knn_kernel!(tree, close, point, best_idxs, best_dists, min_dist, hyper_rec_close, skip, dedup, self_idx)
+    # Always call closer sub tree, its region is as close to the point as this one
+    best_idxs, best_dists = knn_kernel!(tree, close, point, best_idxs, best_dists, min_dist, side_dists, skip, dedup, self_idx)
 
+    # The far region starts at the split plane
+    M = tree.metric
+    split_diff_pow = eval_pow(M, split_diff)
     if M isa Chebyshev
-        new_min = get_min_distance_no_end(M, hyper_rec_far, point)
+        new_min = max(min_dist, split_diff_pow)
     else
-        new_min = update_new_min(M, min_dist, hyper_rec, p_dim, split_dim, split_val)
+        new_min = min_dist + eval_diff(M, split_diff_pow, side_dists[split_dim], split_dim)
     end
 
     best_dist_1 = first(best_dists)
-    if new_min < best_dist_1
-        best_idxs, best_dists = knn_kernel!(tree, far, point, best_idxs, best_dists, new_min, hyper_rec_far, skip, dedup, self_idx)
+    # Written as `!(a >= b)` instead of `a < b` so that a NaN bound never prunes
+    if !(new_min >= best_dist_1)
+        side_dists_far = setindex(side_dists, split_diff_pow, split_dim)
+        best_idxs, best_dists = knn_kernel!(tree, far, point, best_idxs, best_dists, new_min, side_dists_far, skip, dedup, self_idx)
     end
     return best_idxs, best_dists
 end
@@ -264,17 +279,24 @@ function _inrange(
         point::AbstractVector,
         radius::Number,
         idx_in_ball::Union{Nothing, Vector{<:Integer}},
-        skip::F) where {F}
-    init_min = get_min_distance_no_end(tree.metric, tree.hyper_rec, point)
-    init_max_contribs = get_max_distance_contributions(tree.metric, tree.hyper_rec, point)
-    init_max = tree.metric isa Chebyshev ? maximum(init_max_contribs) : sum(init_max_contribs)
-    return inrange_kernel!(
-        tree, 1, point, eval_pow(tree.metric, radius), idx_in_ball,
-        tree.hyper_rec, init_min, init_max_contribs, init_max, skip, nothing)
+        skip::F,
+        dedup::MaybeBitSet = nothing) where {F}
+    M = tree.metric
+    r = eval_pow(M, radius)
+    init_min = get_min_distance_no_end(M, tree.hyper_rec, point)
+    # Point is outside the bounding box of the tree by more than the radius
+    init_min > r && return 0
+    init_max = get_max_distance_no_end(M, tree.hyper_rec, point)
+    init_max < r && return addall(tree, 1, idx_in_ball, skip, dedup)
+    return inrange_kernel!(tree, 1, point, r, idx_in_ball, tree.hyper_rec, init_min, init_max, skip, dedup)
 end
 
-
-# Explicitly check the distance between leaf node and point while traversing
+# Explicitly check the distance between leaf node and point while traversing.
+#
+# `min_dist` and `max_dist` are the smallest and largest possible distance from
+# `point` to the region `hyper_rec` of the node `index`. The caller has
+# established that the region is neither out of range (`min_dist > r`) nor
+# entirely in range (`max_dist < r`).
 function inrange_kernel!(
         tree::KDTree,
         index::Int,
@@ -283,76 +305,64 @@ function inrange_kernel!(
         idx_in_ball::Union{Nothing, Vector{<:Integer}},
         hyper_rec::HyperRectangle,
         min_dist,
-        max_dist_contribs::SVector,
         max_dist,
         skip::F,
         dedup::MaybeBitSet) where {F}
-    # Point is outside hyper rectangle, skip the whole sub tree
-    if min_dist > r
-        return 0
-    end
-
-    if max_dist < r
-        return addall(tree, index, idx_in_ball, skip, dedup)
-    end
-
     # At a leaf node. Go through all points in node and add those in range
     if isleaf(tree.tree_data.n_internal_nodes, index)
         return add_points_inrange!(idx_in_ball, tree, index, point, r, skip, dedup)
     end
 
+    M = tree.metric
     split_val = tree.split_vals[index]
     split_dim = Int(tree.split_dims[index]) # Int: setindex on SVector requires Int on older StaticArrays
     p_dim = point[split_dim]
-    split_diff = p_dim - split_val
-
-    count = 0
+    lo = hyper_rec.mins[split_dim]
+    hi = hyper_rec.maxes[split_dim]
 
     left_region, right_region = split_hyperrectangle(hyper_rec, split_dim, split_val)
-    left_idx = getleft(index)
-    right_idx = getright(index)
-    if split_diff > zero(split_diff) # Point is to the right of the split value
-        close = right_idx
-        far = left_idx
-        hyper_rec_far = left_region
-        hyper_rec_close = right_region
+    # What the split dimension contributes to the largest distance to a region
+    old_contrib = get_max_distance_contribution_single(M, p_dim, lo, hi, split_dim)
+    contrib_left = get_max_distance_contribution_single(M, p_dim, lo, split_val, split_dim)
+    contrib_right = get_max_distance_contribution_single(M, p_dim, split_val, hi, split_dim)
+    if p_dim > split_val # Point is to the right of the split value
+        close, hyper_rec_close, contrib_close = getright(index), right_region, contrib_right
+        far, hyper_rec_far, contrib_far = getleft(index), left_region, contrib_left
     else # Point is to the left of the split value
-        close = left_idx
-        far = right_idx
-        hyper_rec_far = right_region
-        hyper_rec_close = left_region
+        close, hyper_rec_close, contrib_close = getleft(index), left_region, contrib_left
+        far, hyper_rec_far, contrib_far = getright(index), right_region, contrib_right
     end
-    # Compute contributions for both close and far subtrees
-    M = tree.metric
-    old_contrib = max_dist_contribs[split_dim]
-    if split_diff > zero(split_diff)
-        # Point is to the right
-        # Close subtree: split_val as new min, far subtree: split_val as new max
-        new_contrib_close = get_max_distance_contribution_single(M, point[split_dim], split_val, hyper_rec.maxes[split_dim], split_dim)
-        new_contrib_far = get_max_distance_contribution_single(M, point[split_dim], hyper_rec.mins[split_dim], split_val, split_dim)
+
+    # The close region is as close to the point as this one
+    if M isa Chebyshev
+        max_dist_close = get_max_distance_no_end(M, hyper_rec_close, point)
     else
-        # Point is to the left
-        # Close subtree: split_val as new max, far subtree: split_val as new min
-        new_contrib_close = get_max_distance_contribution_single(M, point[split_dim], hyper_rec.mins[split_dim], split_val, split_dim)
-        new_contrib_far = get_max_distance_contribution_single(M, point[split_dim], split_val, hyper_rec.maxes[split_dim], split_dim)
+        max_dist_close = max_dist - old_contrib + contrib_close
+    end
+    if max_dist_close < r
+        count = addall(tree, close, idx_in_ball, skip, dedup)
+    else
+        count = inrange_kernel!(tree, close, point, r, idx_in_ball, hyper_rec_close, min_dist, max_dist_close, skip, dedup)
     end
 
-    # Update contributions and distances for close subtree
-    new_max_contribs_close = setindex(max_dist_contribs, new_contrib_close, split_dim)
-    new_max_dist_close = M isa Chebyshev ? maximum(new_max_contribs_close) : max_dist - old_contrib + new_contrib_close
+    if M isa Chebyshev
+        min_dist_far = get_min_distance_no_end(M, hyper_rec_far, point)
+    else
+        min_dist_far = update_new_min(M, min_dist, hyper_rec, p_dim, split_dim, split_val)
+    end
+    # Point is outside the far region by more than the radius, skip it
+    min_dist_far > r && return count
 
-    # Call closer sub tree
-    count += inrange_kernel!(tree, close, point, r, idx_in_ball, hyper_rec_close, min_dist, new_max_contribs_close, new_max_dist_close, skip, dedup)
-
-    # Compute new min distance for far subtree
-    new_min = M isa Chebyshev ? get_min_distance_no_end(M, hyper_rec_far, point) : update_new_min(M, min_dist, hyper_rec, p_dim, split_dim, split_val)
-
-    # Update contributions and distances for far subtree
-    new_max_contribs_far = setindex(max_dist_contribs, new_contrib_far, split_dim)
-    new_max_dist_far = M isa Chebyshev ? maximum(new_max_contribs_far) : max_dist - old_contrib + new_contrib_far
-
-    # Call further sub tree
-    count += inrange_kernel!(tree, far, point, r, idx_in_ball, hyper_rec_far, new_min, new_max_contribs_far, new_max_dist_far, skip, dedup)
+    if M isa Chebyshev
+        max_dist_far = get_max_distance_no_end(M, hyper_rec_far, point)
+    else
+        max_dist_far = max_dist - old_contrib + contrib_far
+    end
+    if max_dist_far < r
+        count += addall(tree, far, idx_in_ball, skip, dedup)
+    else
+        count += inrange_kernel!(tree, far, point, r, idx_in_ball, hyper_rec_far, min_dist_far, max_dist_far, skip, dedup)
+    end
     return count
 end
 # Self-query functions for finding all pairs within a tree

@@ -48,6 +48,22 @@ function subtree_npoints(td::TreeData, index::Int)
 end
 
 
+# Positions in the tree's point ordering (`tree.indices`, and `tree.data` for a
+# reordered tree) that belong to the subtree rooted at `index`. The build hands
+# every node a contiguous range and splits it between the two children, so the
+# leaves of a subtree are stored next to each other, in order.
+function subtree_range(td::TreeData, index::Int)
+    leftmost = rightmost = index
+    while !isleaf(td.n_internal_nodes, leftmost)
+        leftmost = getleft(leftmost)
+    end
+    while !isleaf(td.n_internal_nodes, rightmost)
+        rightmost = getright(rightmost)
+    end
+    return first(get_leaf_range(td, leftmost)):last(get_leaf_range(td, rightmost))
+end
+
+
 function TreeData(data::AbstractVector{V}, leafsize) where V
     leafsize >= 1 || throw(ArgumentError("leafsize must be at least 1, got $leafsize"))
     n_p = length(data)

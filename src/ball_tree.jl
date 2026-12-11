@@ -106,9 +106,12 @@ function _balltree_rebuild(data::AbstractVector{V}, metric::Metric,
     end
 
     if n_p > 0
+        # Scratch space for the coordinates that the nodes are split along
+        keys = Vector{eltype(V)}(undef, n_p)
+
         # Call the recursive BallTree builder
         build_BallTree(1, data, data_reordered, hyper_spheres, metric, indices, indices_reordered,
-                       1:n_p, tree_data, reorder, parallel)
+                       keys, 1:n_p, tree_data, reorder, parallel)
     end
 
     if reorder
@@ -152,6 +155,7 @@ function build_BallTree(index::Int,
                         metric::Metric,
                         indices::Vector{Int},
                         indices_reordered::Vector{Int},
+                        keys::Vector,
                         range::UnitRange{Int},
                         tree_data::TreeData,
                         reorder::Bool,
@@ -176,33 +180,38 @@ function build_BallTree(index::Int,
 
     # Sort the data at the mid_idx boundary using the split_dim
     # to compare
-    select_spec!(indices, mid_idx, first(range), last(range), data, split_dim)
+    gather_keys!(keys, data, indices, range, split_dim)
+    select_keys!(keys, indices, mid_idx, first(range), last(range))
 
     parallel_threshold = 10 * tree_data.leafsize
 
     if parallel && Threads.nthreads() > 1 && n_points > parallel_threshold
         left_task = Threads.@spawn build_BallTree(getleft(index), data, data_reordered, hyper_spheres, metric,
-                                                  indices, indices_reordered, first(range):mid_idx - 1,
+                                                  indices, indices_reordered, keys, first(range):mid_idx - 1,
                                                   tree_data, reorder, parallel)
 
         build_BallTree(getright(index), data, data_reordered, hyper_spheres, metric,
-                      indices, indices_reordered, mid_idx:last(range),
+                      indices, indices_reordered, keys, mid_idx:last(range),
                       tree_data, reorder, parallel)
 
         wait(left_task)
     else
         build_BallTree(getleft(index), data, data_reordered, hyper_spheres, metric,
-                       indices, indices_reordered, first(range):mid_idx - 1,
+                       indices, indices_reordered, keys, first(range):mid_idx - 1,
                        tree_data, reorder, parallel)
 
         build_BallTree(getright(index), data, data_reordered, hyper_spheres, metric,
-                      indices, indices_reordered, mid_idx:last(range),
+                      indices, indices_reordered, keys, mid_idx:last(range),
                       tree_data, reorder, parallel)
     end
 
-    # Finally create bounding hyper sphere from the two children's hyper spheres
-    hyper_spheres[index] = create_bsphere(metric, hyper_spheres[getleft(index)],
-                                          hyper_spheres[getright(index)])
+    # Finally create the bounding hyper sphere from the points of the node.
+    # The smallest sphere around the spheres of the two children would be
+    # cheaper to compute, but it is considerably larger, which makes the
+    # searches prune less. It is also not robust: rounding in its center can
+    # leave points outside of it by more than its radius when the points are
+    # far away from the origin compared to the distances between them.
+    hyper_spheres[index] = create_bsphere(data, metric, indices, range)
 end
 
 function _knn(tree::BallTree,
@@ -212,7 +221,7 @@ function _knn(tree::BallTree,
               ::Union{Nothing, AbstractVector},
               skip::F,
               self_idx::Int=0) where {F}
-    return knn_kernel!(tree, 1, point, best_idxs, best_dists, skip, nothing, self_idx)
+    return knn_kernel!(tree, 1, point, best_idxs, best_dists, skip, false, self_idx)
 end
 
 
@@ -222,7 +231,7 @@ function knn_kernel!(tree::BallTree{V},
                      best_idxs::Union{Integer, AbstractVector{<:Integer}},
                      best_dists::Union{Number, AbstractVector},
                      skip::F,
-                     dedup::MaybeBitSet,
+                     dedup::Bool,
                      self_idx::Int=0) where {V, F}
     if isleaf(tree.tree_data.n_internal_nodes, index)
         return add_points_knn!(best_dists, best_idxs, tree, index, point, true, skip, dedup, self_idx)
@@ -231,21 +240,31 @@ function knn_kernel!(tree::BallTree{V},
     left_sphere = tree.hyper_spheres[getleft(index)]
     right_sphere = tree.hyper_spheres[getright(index)]
 
-    left_dist = distance_to_sphere(tree.metric, point, left_sphere)
-    right_dist = distance_to_sphere(tree.metric, point, right_sphere)
+    left_center_dist = evaluate(tree.metric, point, left_sphere.center)
+    right_center_dist = evaluate(tree.metric, point, right_sphere.center)
+    left_dist = distance_to_sphere(left_center_dist, left_sphere)
+    right_dist = distance_to_sphere(right_center_dist, right_sphere)
 
     best_dist_1 = first(best_dists)
-    if left_dist <= best_dist_1 || right_dist <= best_dist_1
-        if left_dist < right_dist
+    # Written as `!(a > b)` instead of `a <= b` so that a NaN bound (e.g. from
+    # a sphere whose center overflowed) never prunes a subtree.
+    if !(left_dist > best_dist_1) || !(right_dist > best_dist_1)
+        # Search the closer sphere first. The spheres of the two children
+        # overlap, and a point inside both is at distance zero from either. The
+        # sphere whose center is closer is then the one more likely to hold the
+        # nearest neighbors, which lets more of the other one be pruned.
+        left_first = left_dist < right_dist ||
+            (left_dist == right_dist && left_center_dist < right_center_dist)
+        if left_first
             best_idxs, best_dists = knn_kernel!(tree, getleft(index), point, best_idxs, best_dists, skip, dedup, self_idx)
             best_dist_1 = first(best_dists)
-            if right_dist <= best_dist_1
+            if !(right_dist > best_dist_1)
                 best_idxs, best_dists = knn_kernel!(tree, getright(index), point, best_idxs, best_dists, skip, dedup, self_idx)
             end
         else
             best_idxs, best_dists = knn_kernel!(tree, getright(index), point, best_idxs, best_dists, skip, dedup, self_idx)
             best_dist_1 = first(best_dists)
-            if left_dist <= best_dist_1
+            if !(left_dist > best_dist_1)
                 best_idxs, best_dists = knn_kernel!(tree, getleft(index), point, best_idxs, best_dists, skip, dedup, self_idx)
             end
         end

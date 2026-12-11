@@ -10,17 +10,6 @@ using Distances: Distances, Metric, MinkowskiMetric, Chebyshev, Euclidean, Minko
 
 struct CustomMetric1 <: Metric end
 Distances.evaluate(::CustomMetric1, a::AbstractVector, b::AbstractVector) = maximum(abs.(a .- b))
-function NearestNeighbors.interpolate(::CustomMetric1,
-                                      a::V,
-                                      b::V,
-                                      x,
-                                      d) where {V <: AbstractVector}
-    idx = (abs.(b .- a) .>= d - x)
-    c = copy(Array(a))
-    c[idx] = (1 - x / d) * a[idx] + (x / d) * b[idx]
-    return c, true
-end
-
 struct CustomMetric2 <: Metric end
 Distances.evaluate(::CustomMetric2, a::AbstractVector, b::AbstractVector) = norm(a - b) / (norm(a) + norm(b))
 
