@@ -19,9 +19,6 @@ idxs, dists = knn(tree, point, k, true)
 idxs, dists = knn(tree, point, k)
 ```
 
-Code that relied on the order of the unsorted result (which was the order of
-a heap) gets them sorted instead.
-
 ## Range search results are not sorted
 
 `inrange`, `inrange!` and `inrange_pairs` also lost their `sortres` argument.
@@ -93,11 +90,3 @@ point qualifies.
 
 `knn!` shrinks the output vectors if fewer than `k` neighbors are found, and
 throws an `ArgumentError` if they cannot be resized.
-
-## Other changes
-
-* The trees other than `BruteTree` throw an `ArgumentError` for points whose
-  type does not have the dimension in it (like `Vector{Float64}`), and for a
-  metric they do not support, instead of a `MethodError`.
-* StaticArrays 1 is required.
-* Trees print more compactly.
