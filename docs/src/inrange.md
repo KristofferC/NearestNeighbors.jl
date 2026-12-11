@@ -40,22 +40,32 @@ inrangecount(tree, queries, 0.1)
 
 ## Computing with the points in range
 
-Often the indices are only an intermediate step towards something else: a sum
-over the points in range, the largest value among them, and so on. Passing a
-function as the first argument calls it with the index of every point in
-range, without creating a vector of indices. With `do` syntax:
+Often the indices are only an intermediate step towards something else: a
+weighted sum over the points in range, the largest value among them, and so
+on. Passing a function as the first argument calls it with the index and the
+distance of every point in range, without creating a vector of indices. With
+`do` syntax:
 
 ```@repl inrange
 weights = rand(200);
 total = Ref(0.0);
-inrange(tree, [0.5, 0.5], 0.1) do i
-    total[] += weights[i]
+inrange(tree, [0.5, 0.5], 0.1) do i, d
+    total[] += weights[i] * exp(-d^2)
 end
 total[]
 ```
 
-`inrange` and `inrangecount` are the special cases of this that collect and
-count the indices.
+This is also how to get the distances to the points in range:
+
+```@repl inrange
+idxs, dists = Int[], Float64[];
+inrange(tree, [0.5, 0.5], 0.1) do i, d
+    push!(idxs, i)
+    push!(dists, d)
+end
+idxs
+dists
+```
 
 ## Pairs of points in the tree
 
