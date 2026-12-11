@@ -51,8 +51,8 @@ range searches.
 
 ## Limiting the distance
 
-With `maxdist`, only neighbors closer than that distance (not at exactly that
-distance) are returned, so the result can have fewer than `k` entries:
+With `maxdist`, only neighbors closer than that distance are returned, so the
+result can have fewer than `k` entries:
 
 ```@repl knn
 knn(tree, [0.5, 0.5], 5; maxdist = 0.05)

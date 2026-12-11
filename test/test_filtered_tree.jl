@@ -22,6 +22,7 @@ using Test
         @test all(p -> iseven(p[1]) && iseven(p[2]), inrange_pairs(ftree, 0.1))
         @test length(inrange_pairs(ftree, 0.1)) == length(inrange_pairs(subtree, 0.1))
         @test_throws ArgumentError allknn(ftree, 3)
+        @test_throws ArgumentError allknn(ftree, Int32(0))
         @test_throws ArgumentError allnn(ftree)
 
         # Filters combine

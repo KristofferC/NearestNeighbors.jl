@@ -18,8 +18,9 @@ Changes to make in code written for 0.4 are described in
 - `DataFreeTree`, `injectdata` and the `storedata` and `reorderbuffer` keyword
   arguments of the tree constructors are removed.
 - kNN searches return neighbors at an infinite distance. Points at a `NaN`
-  distance are left out.
-- `knn!` shrinks its output vectors when fewer than `k` neighbors are found.
+  distance are left out. If fewer than `k` points qualify, the result is
+  shorter instead of containing invalid entries, and `knn!` shrinks its output
+  vectors (it used to only do that with `skip`).
 - StaticArrays 1 is required.
 
 ### New features

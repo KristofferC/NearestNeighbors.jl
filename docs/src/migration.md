@@ -55,7 +55,15 @@ A `FilteredTree` is a lightweight view, cheap to create for every query.
 
 `allknn` and `allnn` do not support a `FilteredTree`, since it is not clear
 what they should return for the points that are filtered out. Call `knn` or
-`nn` with a `FilteredTree` for each point of interest instead.
+`nn` for each point instead, with a filter that also leaves out the point
+itself:
+
+```julia
+# 0.4
+idxs, dists = allknn(tree, k, true, skip)
+# 1.0
+results = [knn(FilteredTree(i -> i != j && !skip(i), tree), data[:, j], k) for j in axes(data, 2)]
+```
 
 ## Results for several query points
 
@@ -63,7 +71,8 @@ what they should return for the points that are filtered out. Call `knn` or
 matrix or a vector of points) used to return a `Vector` of `Vector`s. They now
 return a [`NearestNeighbors.VectorOfVectors`](@ref), which stores the results
 of all points in a single array. Indexing and iterating work as before, but the
-elements are views, so they cannot be resized (no `push!` or `append!`). Use
+elements are views, so they cannot be resized (no `push!` or `append!`), and
+the result itself cannot be modified (no `idxs[1] = ...` or `sort!(idxs)`). Use
 `collect` on an element for a `Vector` of its own, or `collect.(idxs)` for the
 old `Vector{Vector{Int}}`.
 
@@ -74,19 +83,19 @@ already made from several threads.
 ## `DataFreeTree` is removed
 
 `DataFreeTree`, `injectdata` and the `storedata` and `reorderbuffer` keyword
-arguments of the tree constructors are gone. They let a tree be built
-without keeping a copy of the data, which could be memory mapped instead. Build
-the tree from a vector of points with `reorder = false` to the same effect: the
-tree then uses the vector as it is, without copying, so the vector can be
-memory mapped (see [Recipes](@ref "Data that does not fit in memory")).
+arguments of the tree constructors are gone. They let a tree be built without
+a reference to the data, which was attached again later, for example as a
+memory mapped array. Detaching the data is no longer possible, but a `KDTree`
+or `BallTree` built from a vector of points with `reorder = false` uses the
+vector as it is, without copying, so the vector can be memory mapped (see
+[Recipes](@ref "Data that does not fit in memory")).
 
 ## Neighbors at an infinite distance
 
 A kNN search used to never return points at an infinite distance from the
-query point. They are now returned like any other neighbor. Points at a `NaN` distance are still
-left out, so fewer than `k` neighbors are returned only if fewer points
-qualify (or with `maxdist`). `nn` and `allnn` throw an `ArgumentError` if no
-point qualifies.
-
-`knn!` shrinks the output vectors if fewer than `k` neighbors are found, and
-throws an `ArgumentError` if they cannot be resized.
+query point. They are now returned like any other neighbor, while points at a
+`NaN` distance are left out. If fewer than `k` points qualify (or with
+`maxdist`), the result is shorter, where it used to contain invalid entries
+unless `skip` was given. `knn!` then shrinks its output vectors, and throws an
+`ArgumentError` if they cannot be resized. `nn` and `allnn` throw an
+`ArgumentError` if no point qualifies.
