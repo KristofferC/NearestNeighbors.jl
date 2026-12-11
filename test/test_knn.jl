@@ -139,8 +139,8 @@ end
     points = rand(SVector{3, Float64}, 100)
     kdtree = KDTree(points)
     idxs, dists = knn(kdtree, view(points, 1:10), 3)
-    @test idxs isa Vector{Vector{Int}}
-    @test dists isa Vector{Vector{Float64}}
+    @test idxs isa AbstractVector{<:AbstractVector{Int}}
+    @test dists isa AbstractVector{<:AbstractVector{Float64}}
 end
 
 @testset "mutating" begin

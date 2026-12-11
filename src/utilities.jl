@@ -185,17 +185,22 @@ const MIN_POINTS_PER_TASK = 128
 
 default_parallel() = Threads.nthreads() > 1
 
-# Call `f(range)` for ranges that together cover `1:n`, on several threads if
-# `parallel`. An exception thrown by `f` is rethrown as it is.
-function foreach_chunk(f::F, n::Int, parallel::Bool) where {F}
+# The ranges that a query with `n` points is split into
+function chunk_ranges(n::Int, parallel::Bool)
     nchunks = parallel ? min(4 * Threads.nthreads(), n ÷ MIN_POINTS_PER_TASK) : 1
-    if nchunks <= 1
-        f(1:n)
+    nchunks <= 1 && return [1:n]
+    return [(1 + (c - 1) * n ÷ nchunks):(c * n ÷ nchunks) for c in 1:nchunks]
+end
+
+# Call `f(c, range)` for every range, on several threads if there are several
+# ranges. An exception thrown by `f` is rethrown as it is.
+function foreach_chunk(f::F, ranges::Vector{UnitRange{Int}}) where {F}
+    if length(ranges) == 1
+        f(1, only(ranges))
         return
     end
-    tasks = map(1:nchunks) do c
-        range = (1 + (c - 1) * n ÷ nchunks):(c * n ÷ nchunks)
-        Threads.@spawn f(range)
+    tasks = map(eachindex(ranges)) do c
+        Threads.@spawn f(c, ranges[c])
     end
     for task in tasks
         try
@@ -205,6 +210,80 @@ function foreach_chunk(f::F, n::Int, parallel::Bool) where {F}
         end
     end
     return
+end
+foreach_chunk(f::F, n::Int, parallel::Bool) where {F} = foreach_chunk((c, range) -> f(range), chunk_ranges(n, parallel))
+
+# The results of a query with several points are stored one after the other in
+# a single vector, and element `i` is a view of the part that belongs to point `i`.
+
+# kNN searches: `kernel!(idxs, dists, i)` fills the two buffers of length `k`
+# for query `i`, shrinking them if fewer neighbors are found, and returns the
+# position of that query in the result.
+function knn_batch(kernel!::F, ::Type{T}, n::Int, k::Int, parallel::Bool) where {F, T}
+    idx_data = Vector{Int}(undef, n * k)
+    dist_data = Vector{T}(undef, n * k)
+    counts = Vector{Int}(undef, n)
+    foreach_chunk(n, parallel) do range
+        idxs = Vector{Int}(undef, k)
+        dists = Vector{T}(undef, k)
+        for i in range
+            resize!(idxs, k)
+            resize!(dists, k)
+            pos = kernel!(idxs, dists, i)
+            m = length(idxs)
+            counts[pos] = m
+            offset = (pos - 1) * k + 1
+            copyto!(idx_data, offset, idxs, 1, m)
+            copyto!(dist_data, offset, dists, 1, m)
+        end
+    end
+    elem_ptr = Vector{Int}(undef, n + 1)
+    elem_ptr[1] = 1
+    if all(==(k), counts)
+        for i in 1:n
+            elem_ptr[i + 1] = i * k + 1
+        end
+    else
+        # Some queries found fewer than `k` neighbors, close the gaps
+        for i in 1:n
+            src, dst, m = (i - 1) * k + 1, elem_ptr[i], counts[i]
+            copyto!(idx_data, dst, idx_data, src, m)
+            copyto!(dist_data, dst, dist_data, src, m)
+            elem_ptr[i + 1] = dst + m
+        end
+        resize!(idx_data, elem_ptr[end] - 1)
+        resize!(dist_data, elem_ptr[end] - 1)
+    end
+    return VectorOfVectors(idx_data, elem_ptr), VectorOfVectors(dist_data, copy(elem_ptr))
+end
+
+# Range searches: `kernel!(idxs, i)` appends the result of query `i` to `idxs`.
+function inrange_batch(kernel!::F, n::Int, parallel::Bool) where {F}
+    ranges = chunk_ranges(n, parallel)
+    parts = Vector{Vector{Int}}(undef, length(ranges))
+    elem_ptr = Vector{Int}(undef, n + 1)
+    foreach_chunk(ranges) do c, range
+        idxs = Int[]
+        for i in range
+            kernel!(idxs, i)
+            elem_ptr[i + 1] = length(idxs) # Within the chunk for now
+        end
+        parts[c] = idxs
+    end
+    elem_ptr[1] = 1
+    offset = 0
+    for (c, range) in enumerate(ranges)
+        for i in range
+            elem_ptr[i + 1] += offset + 1
+        end
+        offset += length(parts[c])
+    end
+    length(parts) == 1 && return VectorOfVectors(only(parts), elem_ptr)
+    data = Vector{Int}(undef, offset)
+    foreach_chunk(ranges) do c, range
+        copyto!(data, elem_ptr[first(range)], parts[c], 1, length(parts[c]))
+    end
+    return VectorOfVectors(data, elem_ptr)
 end
 
 # The mutating constructors also take the points as the columns of a matrix

@@ -62,21 +62,15 @@ function allknn_impl(tree::NNTree{V}, k::Int, sortres::Bool, skip::F, maxdist = 
     check_valid(tree)
     inner_tree = get_tree(tree)
     n_points = length(inner_tree.data)
-    n_points == 0 && return Vector{Vector{Int}}(), Vector{Vector{get_T(eltype(V))}}()
+    n_points == 0 && return VectorOfVectors(Int[], [1]), VectorOfVectors(get_T(eltype(V))[], [1])
     k < 0 && throw(ArgumentError("k < 0"))
     k <= n_points - 1 || throw(ArgumentError("k must be <= number of points - 1 for allknn"))
 
-    dists = [Vector{get_T(eltype(V))}(undef, k) for _ in 1:n_points]
-    idxs = [Vector{Int}(undef, k) for _ in 1:n_points]
-
-    foreach_chunk(n_points, parallel) do range
-        for i in range
-            orig_idx = inner_tree.reordered ? inner_tree.indices[i] : i
-            knn_point!(tree, inner_tree.data[i], sortres, dists[orig_idx], idxs[orig_idx], skip, orig_idx, maxdist)
-        end
+    return knn_batch(get_T(eltype(V)), n_points, k, parallel) do idxs, dists, i
+        orig_idx = inner_tree.reordered ? inner_tree.indices[i] : i
+        knn_point!(tree, inner_tree.data[i], sortres, dists, idxs, skip, orig_idx, maxdist)
+        orig_idx
     end
-
-    return idxs, dists
 end
 
 """
@@ -104,6 +98,9 @@ exist, both vectors are empty.
 - `indices`: Indices of the k nearest neighbors
 - `distances`: Distances to the k nearest neighbors
 
+For several points, both are vectors with one entry per point. The entries are
+views into one contiguous array (a `VectorOfVectors` from ArraysOfArrays.jl).
+
 To search among a subset of the points, wrap the tree in a [`FilteredTree`](@ref).
 
 See also: `knn!`, `nn`.
@@ -117,15 +114,10 @@ function knn_impl(tree::NNTree{V}, points::AbstractVector{T}, k::Int, sortres::B
     check_for_nan_in_points(points)
     check_k(tree, k)
     check_maxdist(maxdist)
-    n_points = length(points)
-    dists = [Vector{get_T(eltype(V))}(undef, k) for _ in 1:n_points]
-    idxs = [Vector{Int}(undef, k) for _ in 1:n_points]
-    foreach_chunk(n_points, parallel) do range
-        for i in range
-            knn_point!(tree, points[i], sortres, dists[i], idxs[i], skip, 0, maxdist)
-        end
+    return knn_batch(get_T(eltype(V)), length(points), k, parallel) do idxs, dists, i
+        knn_point!(tree, points[i], sortres, dists, idxs, skip, 0, maxdist)
+        i
     end
-    return idxs, dists
 end
 
 knn_point!(tree::NNTree{V}, point::AbstractVector{T}, sortres, dist, idx, skip::F, self_idx::Int=0, maxdist=nothing) where {V, T <: Number, F} =
@@ -295,17 +287,11 @@ function knn_matrix(tree::NNTree{V}, points::AbstractMatrix{T}, k::Int, ::Val{di
     check_for_nan_in_points(points)
     check_k(tree, k)
     check_maxdist(maxdist)
-    n_points = size(points, 2)
-    dists = [Vector{get_T(eltype(V))}(undef, k) for _ in 1:n_points]
-    idxs = [Vector{Int}(undef, k) for _ in 1:n_points]
-
-    foreach_chunk(n_points, parallel) do range
-        for i in range
-            point = SVector{dim,T}(ntuple(j -> points[j, i], Val(dim)))
-            knn_point!(tree, point, sortres, dists[i], idxs[i], skip, 0, maxdist)
-        end
+    return knn_batch(get_T(eltype(V)), size(points, 2), k, parallel) do idxs, dists, i
+        point = SVector{dim,T}(ntuple(j -> points[j, i], Val(dim)))
+        knn_point!(tree, point, sortres, dists, idxs, skip, 0, maxdist)
+        i
     end
-    return idxs, dists
 end
 
 """
