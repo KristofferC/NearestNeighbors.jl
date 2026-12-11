@@ -19,8 +19,12 @@ makedocs(;
     pages = [
         "Home" => "index.md",
         "Building trees" => "trees.md",
+        "Nearest neighbor searches" => "knn.md",
+        "Range searches" => "inrange.md",
+        "Metrics" => "metrics.md",
         "Periodic boundaries" => "periodic.md",
         "Tree traversal" => "traversal.md",
+        "Recipes" => "recipes.md",
         "API reference" => "api.md",
     ],
     checkdocs = :exports,

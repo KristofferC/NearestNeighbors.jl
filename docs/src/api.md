@@ -47,7 +47,7 @@ HyperRectangle
 HyperSphere
 ```
 
-## Data-free trees
+## Deprecated
 
 ```@docs
 DataFreeTree

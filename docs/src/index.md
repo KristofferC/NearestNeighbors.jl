@@ -47,7 +47,10 @@ fig # hide
 
 ## Where to go next
 
-- [Building trees](trees.md): the tree types, supported data formats and metrics.
+- [Building trees](trees.md): the tree types, supported data formats and options.
+- [Nearest neighbor searches](knn.md) and [Range searches](inrange.md): the queries.
+- [Metrics](metrics.md): supported and custom distance measures.
 - [Periodic boundaries](periodic.md): searches in periodic domains.
 - [Tree traversal](traversal.md): walking the nodes of a tree.
+- [Recipes](recipes.md): skipping points, threading, box queries, memory-mapped data.
 - [API reference](api.md): all docstrings.

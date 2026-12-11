@@ -21,7 +21,7 @@ BallTree(data, metric; leafsize, reorder, parallel)
 BruteTree(data, metric)
 ```
 
-The sections on [Data](@ref), [Metrics](@ref) and [Options](@ref) below go
+The sections on [Data](@ref), [Metrics](@ref trees-metrics) and [Options](@ref) below go
 through the arguments. As a first example, here are a `KDTree` and a `BallTree`
 built from the same 400 random points in 2D:
 
@@ -86,16 +86,13 @@ Trees are static: points cannot be added or removed after construction. The
 package is also not suited for very high dimensional data, where both
 compilation and queries become slow.
 
-## Metrics
+## [Metrics](@id trees-metrics)
 
 The metric is the second argument and defaults to `Euclidean()`. Metrics come
 from [Distances.jl](https://github.com/JuliaStats/Distances.jl), and the most
-common ones are re-exported.
-
-* `KDTree` supports the axis-aligned metrics `Euclidean`, `Chebyshev`,
-  `Cityblock` and `Minkowski` (and their weighted variants).
-* `BallTree` and `BruteTree` accept other `Metric`s as well, including your own
-  subtypes of `Metric`.
+common ones are re-exported. `KDTree` supports `Euclidean`, `Chebyshev`,
+`Cityblock` and `Minkowski`, while `BallTree` and `BruteTree` also accept other
+metrics, including your own. See [Metrics](metrics.md) for the details.
 
 ```@repl trees
 BallTree(data, Minkowski(3.5))
