@@ -27,7 +27,7 @@ end
 
 Zero-copy view over the points stored in a leaf node.
 """
-struct LeafPointView{V, TreeT<:NNTree{V}} <: AbstractVector{V}
+struct LeafPointView{V, TreeT <: NNTree{V}} <: AbstractVector{V}
     tree::TreeT
     range::UnitRange{Int}
 end
@@ -45,7 +45,7 @@ function Base.getindex(view::LeafPointView, i::Int)
     return view.tree.data[storage_idx]
 end
 
-function Base.iterate(view::LeafPointView, state::Int=0)
+function Base.iterate(view::LeafPointView, state::Int = 0)
     check_valid(view.tree)
     isempty(view.range) && return nothing
     idx = (state == 0) ? first(view.range) : state
@@ -85,7 +85,7 @@ Lightweight handle that identifies a node inside `tree`. Bundles the tree
 reference with the node index for convenient access. Obtain these handles
 via `treeroot`, custom walkers, or `children`.
 """
-struct TreeNode{TreeT<:NNTree}
+struct TreeNode{TreeT <: NNTree}
     tree::TreeT
     index::Int
 end
@@ -192,16 +192,16 @@ Base.eltype(::Type{<:AbstractTrees.TreeIterator{<:TreeNode{T}}}) where {T} = Tre
 function AbstractTrees.printnode(io::IO, node::TreeNode)
     tree = _nodetree(node)
     idx = _treeindex(node)
-    if _isleaf(node)
+    return if _isleaf(node)
         n_points = length(get_leaf_range(tree.tree_data, idx))
         print(io, "Leaf(", n_points, " pts)")
     elseif tree isa BallTree
         sphere = treeregion(node)
-        print(io, "Ball(r=", round(sphere.r, digits=3), ")")
+        print(io, "Ball(r=", round(sphere.r, digits = 3), ")")
     elseif tree isa KDTree
         dim = Int(tree.split_dims[idx])
         val = tree.split_vals[idx]
-        print(io, "Split(dim=", dim, ", val=", round(val, digits=3), ")")
+        print(io, "Split(dim=", dim, ", val=", round(val, digits = 3), ")")
     end
 end
 
@@ -219,14 +219,14 @@ function Base.show(io::IO, node::TreeNode)
     else
         print(io, "internal")
     end
-    print(io, ")")
+    return print(io, ")")
 end
 
 # ============================================================================
 # Custom walkers (performance-optimized, avoid AbstractTrees overhead)
 # ============================================================================
 
-struct PreOrderWalk{TreeT<:NNTree}
+struct PreOrderWalk{TreeT <: NNTree}
     root::TreeNode{TreeT}
 end
 
@@ -263,10 +263,10 @@ end
 Base.IteratorSize(::Type{<:PreOrderWalk}) = Base.HasLength()
 Base.length(walker::PreOrderWalk) =
     _nodetree(walker.root).tree_data.n_internal_nodes + _nodetree(walker.root).tree_data.n_leafs
-Base.eltype(::Type{PreOrderWalk{TreeT}}) where TreeT = TreeNode{TreeT}
+Base.eltype(::Type{PreOrderWalk{TreeT}}) where {TreeT} = TreeNode{TreeT}
 
 
-struct PostOrderWalk{TreeT<:NNTree}
+struct PostOrderWalk{TreeT <: NNTree}
     root::TreeNode{TreeT}
 end
 
@@ -284,14 +284,14 @@ mutable struct PostOrderState{TreeT}
     last_visited::Int
 end
 
-function _postorder_initial_state(walker::PostOrderWalk{TreeT}) where TreeT
+function _postorder_initial_state(walker::PostOrderWalk{TreeT}) where {TreeT}
     tree = _nodetree(walker.root)
     capacity = _walker_capacity(tree)
     stack = sizehint!(Int[_treeindex(walker.root)], capacity)
     return PostOrderState(tree, stack, 0)
 end
 
-function Base.iterate(walker::PostOrderWalk{TreeT}, state::PostOrderState{TreeT} = _postorder_initial_state(walker)) where TreeT
+function Base.iterate(walker::PostOrderWalk{TreeT}, state::PostOrderState{TreeT} = _postorder_initial_state(walker)) where {TreeT}
     check_valid(state.tree)
     while !isempty(state.stack)
         idx = state.stack[end]
@@ -318,10 +318,10 @@ end
 Base.IteratorSize(::Type{<:PostOrderWalk}) = Base.HasLength()
 Base.length(walker::PostOrderWalk) =
     _nodetree(walker.root).tree_data.n_internal_nodes + _nodetree(walker.root).tree_data.n_leafs
-Base.eltype(::Type{PostOrderWalk{TreeT}}) where TreeT = TreeNode{TreeT}
+Base.eltype(::Type{PostOrderWalk{TreeT}}) where {TreeT} = TreeNode{TreeT}
 
 
-struct LeafWalk{TreeT<:NNTree}
+struct LeafWalk{TreeT <: NNTree}
     tree::TreeT
     leaf_range::UnitRange{Int}
 end
@@ -349,4 +349,4 @@ end
 
 Base.IteratorSize(::Type{<:LeafWalk}) = Base.HasLength()
 Base.length(walker::LeafWalk) = (check_valid(walker.tree); length(walker.leaf_range))
-Base.eltype(::Type{LeafWalk{TreeT}}) where TreeT = TreeNode{TreeT}
+Base.eltype(::Type{LeafWalk{TreeT}}) where {TreeT} = TreeNode{TreeT}

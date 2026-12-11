@@ -1,5 +1,5 @@
 function check_k(tree, k)
-    if k > length(get_tree(tree).data) || k < 0
+    return if k > length(get_tree(tree).data) || k < 0
         throw(ArgumentError("k must be between 0 and the number of points in the tree, got $k"))
     end
 end
@@ -39,15 +39,19 @@ See also: [`knn!`](@ref), [`nn`](@ref), [`allknn`](@ref).
 @inline knn(tree::NNTree, points::AbstractVecOrMat, k::Integer; maxdist = nothing, parallel::Bool = default_parallel()) =
     knn_impl(base_tree(tree), points, Int(k), skip_predicate(tree), maxdist, parallel)
 
-function knn_impl(tree::NNTree{V}, point::AbstractVector{T}, k::Int, skip::F,
-                  maxdist, parallel::Bool) where {V, T <: Number, F}
+function knn_impl(
+        tree::NNTree{V}, point::AbstractVector{T}, k::Int, skip::F,
+        maxdist, parallel::Bool
+    ) where {V, T <: Number, F}
     idx = Vector{Int}(undef, k)
     dist = Vector{get_T(eltype(V))}(undef, k)
     return knn_impl!(idx, dist, tree, point, k, skip, maxdist)
 end
 
-function knn_impl(tree::NNTree{V}, points::AbstractVector{T}, k::Int, skip::F,
-                  maxdist, parallel::Bool) where {V, T <: AbstractVector, F}
+function knn_impl(
+        tree::NNTree{V}, points::AbstractVector{T}, k::Int, skip::F,
+        maxdist, parallel::Bool
+    ) where {V, T <: AbstractVector, F}
     check_input(tree, points)
     check_for_nan_in_points(points)
     check_k(tree, k)
@@ -58,8 +62,10 @@ function knn_impl(tree::NNTree{V}, points::AbstractVector{T}, k::Int, skip::F,
     end
 end
 
-function knn_impl(tree::NNTree, points::AbstractMatrix{<:Number}, k::Int, skip::F,
-                  maxdist, parallel::Bool) where {F}
+function knn_impl(
+        tree::NNTree, points::AbstractMatrix{<:Number}, k::Int, skip::F,
+        maxdist, parallel::Bool
+    ) where {F}
     check_input(tree, points)
     return knn_impl(tree, column_points(points), k, skip, maxdist, parallel)
 end
@@ -77,12 +83,16 @@ found, so they must support `resize!` in that case.
 
 See also: [`knn`](@ref).
 """
-@inline knn!(idxs::AbstractVector{<:Integer}, dists::AbstractVector, tree::NNTree, point::AbstractVector{<:Number}, k::Integer;
-             maxdist = nothing) =
+@inline knn!(
+    idxs::AbstractVector{<:Integer}, dists::AbstractVector, tree::NNTree, point::AbstractVector{<:Number}, k::Integer;
+    maxdist = nothing
+) =
     knn_impl!(idxs, dists, base_tree(tree), point, Int(k), skip_predicate(tree), maxdist)
 
-function knn_impl!(idxs::AbstractVector{<:Integer}, dists::AbstractVector, tree::NNTree, point::AbstractVector{<:Number},
-                   k::Int, skip::F, maxdist) where {F}
+function knn_impl!(
+        idxs::AbstractVector{<:Integer}, dists::AbstractVector, tree::NNTree, point::AbstractVector{<:Number},
+        k::Int, skip::F, maxdist
+    ) where {F}
     check_maxdist(maxdist)
     check_input(tree, point)
     check_for_nan_in_points(point)
@@ -332,5 +342,8 @@ function fill_infinite_neighbors!(idx::AbstractVector{<:Integer}, tree::NNTree, 
     return
 end
 
-@noinline throw_not_resizable(n_found, k) = throw(ArgumentError(
-    "found only $n_found of the $k requested neighbors; `idxs` and `dists` must support `resize!` to hold a partial result"))
+@noinline throw_not_resizable(n_found, k) = throw(
+    ArgumentError(
+        "found only $n_found of the $k requested neighbors; `idxs` and `dists` must support `resize!` to hold a partial result"
+    )
+)

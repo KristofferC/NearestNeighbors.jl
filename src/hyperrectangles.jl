@@ -29,8 +29,11 @@ struct HyperRectangle{V <: AbstractVector}
     mins::V
     maxes::V
     function HyperRectangle{V}(mins, maxes) where {V <: AbstractVector}
-        length(mins) == length(maxes) || throw(DimensionMismatch(
-            "the corners of a HyperRectangle must have the same length, got $(length(mins)) and $(length(maxes))"))
+        length(mins) == length(maxes) || throw(
+            DimensionMismatch(
+                "the corners of a HyperRectangle must have the same length, got $(length(mins)) and $(length(maxes))"
+            )
+        )
         return new{V}(mins, maxes)
     end
 end
@@ -83,9 +86,11 @@ get_min_distance_no_end(m, rec, point) =
 # What each dimension contributes to the smallest possible distance (before
 # weighting, see `eval_diff`) between `point` and `rec`
 @inline function get_min_distance_contributions(m::Metric, rec::HyperRectangle{V}, point::AbstractVector) where {V}
-    return SVector(ntuple(Val(length(V))) do dim
-        @inbounds eval_pow(m, distance_function_min(point[dim], rec.maxes[dim], rec.mins[dim]))
-    end)
+    return SVector(
+        ntuple(Val(length(V))) do dim
+            @inbounds eval_pow(m, distance_function_min(point[dim], rec.maxes[dim], rec.mins[dim]))
+        end
+    )
 end
 
 @inline function update_new_min(M::Metric, old_min, hyper_rec, p_dim, split_dim, split_val)

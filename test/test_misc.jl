@@ -22,7 +22,7 @@ end
     pred = PeriodicEuclidean([Inf, 2.5])
     l = [0.0 0.0; 0.0 2.5]
     S = BallTree(l, pred)
-    @test sorted(inrange(S,[0.0,0.0], 1e-2)) == [1, 2]
+    @test sorted(inrange(S, [0.0, 0.0], 1.0e-2)) == [1, 2]
 end
 
 @testset "hyperrectangle" begin
@@ -99,7 +99,7 @@ end
         # The permutation follows the keys and nothing outside the range moves
         @test keys == orig[perm]
         @test isperm(perm)
-        @test perm[1:lo-1] == 1:lo-1 && perm[hi+1:end] == hi+1:n
+        @test perm[1:(lo - 1)] == 1:(lo - 1) && perm[(hi + 1):end] == (hi + 1):n
     end
     @test_throws ErrorException select_keys!([1.0, 2.0], [1, 2], 3, 1, 2)
 end
@@ -115,13 +115,15 @@ end
             td = tree.tree_data
             for index in 1:td.last_full_node
                 sphere = tree.hyper_spheres[index]
-                @test all(z -> metric(points[tree.indices[z]], sphere.center) <= sphere.r,
-                          subtree_range(td, index))
+                @test all(
+                    z -> metric(points[tree.indices[z]], sphere.center) <= sphere.r,
+                    subtree_range(td, index)
+                )
             end
         end
         tree = KDTree(data; leafsize, reorder)
-        @test tree.hyper_rec.mins == vec(minimum(data, dims=2))
-        @test tree.hyper_rec.maxes == vec(maximum(data, dims=2))
+        @test tree.hyper_rec.mins == vec(minimum(data, dims = 2))
+        @test tree.hyper_rec.maxes == vec(maximum(data, dims = 2))
     end
 end
 
@@ -169,7 +171,7 @@ end
 
 @testset "integer data" begin
     # Large coordinate range so exact distance ties are improbable
-    data = [SVector{2,Int}(rand(1:10^9), rand(1:10^9)) for _ in 1:100]
+    data = [SVector{2, Int}(rand(1:(10^9)), rand(1:(10^9))) for _ in 1:100]
     btree = BruteTree(data)
     for T in trees
         tree = T(data)
@@ -179,7 +181,7 @@ end
     end
 
     # Integer matrix input (issues #13, #196)
-    data_mat = rand(1:10^9, 2, 100)
+    data_mat = rand(1:(10^9), 2, 100)
     btree_mat = BruteTree(data_mat)
     for T in trees
         tree = T(data_mat)
@@ -262,8 +264,8 @@ end
 end
 
 @testset "rebuilding constructors ($T!)" for (T, T!) in ((KDTree, KDTree!), (BallTree, BallTree!))
-    v1 = [rand(SVector{3,Float64}) for _ in 1:500]
-    v2 = [rand(SVector{3,Float64}) for _ in 1:300]
+    v1 = [rand(SVector{3, Float64}) for _ in 1:500]
+    v2 = [rand(SVector{3, Float64}) for _ in 1:300]
     q = rand(3)
 
     t1 = T(v1; leafsize = 10)
@@ -293,7 +295,7 @@ end
     @test knn(t3, q, 5) == knn(T(v1; leafsize = 10), q, 5)
 
     # A PeriodicTree wrapping a consumed tree also throws on queries
-    pdata = [rand(SVector{3,Float64}) for _ in 1:50]
+    pdata = [rand(SVector{3, Float64}) for _ in 1:50]
     pk = T(pdata)
     pt = PeriodicTree(pk, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0])
     T!(pk, v2)
@@ -310,8 +312,8 @@ end
 end
 
 @testset "rebuilding constructors (BruteTree!)" begin
-    v1 = [rand(SVector{3,Float64}) for _ in 1:100]
-    v2 = [rand(SVector{3,Float64}) for _ in 1:60]
+    v1 = [rand(SVector{3, Float64}) for _ in 1:100]
+    v2 = [rand(SVector{3, Float64}) for _ in 1:60]
     q = rand(3)
 
     b1 = BruteTree(v1)

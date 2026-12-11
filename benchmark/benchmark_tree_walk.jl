@@ -4,10 +4,10 @@ using StaticArrays
 using AbstractTrees
 using NearestNeighbors: children, _treeindex, preorder, postorder, leaves
 
-function make_trees(n_points, ndim=3)
+function make_trees(n_points, ndim = 3)
     data = [SVector{ndim}(rand(ndim)...) for _ in 1:n_points]
-    kdtree = KDTree(data; leafsize=10)
-    balltree = BallTree(data; leafsize=10)
+    kdtree = KDTree(data; leafsize = 10)
+    balltree = BallTree(data; leafsize = 10)
     return kdtree, balltree
 end
 
@@ -106,6 +106,7 @@ function run_benchmarks()
         print("  Custom:        ")
         @btime collect_indices_custom($kdtree)
     end
+    return
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__

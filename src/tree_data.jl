@@ -64,7 +64,7 @@ function subtree_range(td::TreeData, index::Int)
 end
 
 
-function TreeData(data::AbstractVector{V}, leafsize) where V
+function TreeData(data::AbstractVector{V}, leafsize) where {V}
     leafsize >= 1 || throw(ArgumentError("leafsize must be at least 1, got $leafsize"))
     n_p = length(data)
 
@@ -124,6 +124,8 @@ function TreeData(data::AbstractVector{V}, leafsize) where V
     #   `offset_cross`, while leaf 3 receives 7:10 via `offset`.
     # This lets `get_leaf_range` reconstruct the contiguous block for any leaf
     # without storing explicit pointers.
-    TreeData(last_node_size, leafsize, n_leafs,
-    n_internal_nodes, cross_node, offset, offset_cross, last_full_node)
+    return TreeData(
+        last_node_size, leafsize, n_leafs,
+        n_internal_nodes, cross_node, offset, offset_cross, last_full_node
+    )
 end

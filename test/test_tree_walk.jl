@@ -71,10 +71,12 @@ end
 
     expected_left = HyperRectangle(
         tree.hyper_rec.mins,
-        setindex(tree.hyper_rec.maxes, val, dim))
+        setindex(tree.hyper_rec.maxes, val, dim)
+    )
     expected_right = HyperRectangle(
         setindex(tree.hyper_rec.mins, val, dim),
-        tree.hyper_rec.maxes)
+        tree.hyper_rec.maxes
+    )
 
     @test treeregion(left) == expected_left
     @test treeregion(right) == expected_right
@@ -236,13 +238,13 @@ end
 
 @testset "Traversal rejects consumed storage" begin
     for (Tree, rebuild) in ((KDTree, KDTree!), (BallTree, BallTree!))
-        tree = Tree([0.0 1.0 2.0 3.0]; leafsize=2)
+        tree = Tree([0.0 1.0 2.0 3.0]; leafsize = 2)
         root = treeroot(tree)
         leaf = first(leaves(tree))
         points = leafpoints(leaf)
         walks = (preorder(tree), postorder(tree), leaves(tree))
         states = map(w -> iterate(w)[2], walks)
-        replacement = rebuild(tree, [SVector(42.0)]; leafsize=1)
+        replacement = rebuild(tree, [SVector(42.0)]; leafsize = 1)
         for makewalk in (preorder, postorder, leaves)
             @test_throws ArgumentError makewalk(tree)
         end

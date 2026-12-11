@@ -12,7 +12,7 @@ function count_leaves(td, index)
 end
 
 @testset "Subtree populations" begin
-    @test subtree_npoints(TreeData(SVector{1,Float64}[], 2), 1) == 0
+    @test subtree_npoints(TreeData(SVector{1, Float64}[], 2), 1) == 0
     for n in 1:100, leafsize in 1:16
         td = TreeData(fill(SVector(0.0), n), leafsize)
         for index in 1:td.last_full_node
@@ -29,7 +29,7 @@ function collect_leaves(td, index)
 end
 
 @testset "Subtrees own a contiguous range of points" begin
-    @test isempty(subtree_range(TreeData(SVector{1,Float64}[], 2), 1))
+    @test isempty(subtree_range(TreeData(SVector{1, Float64}[], 2), 1))
     for n in 1:100, leafsize in 1:16
         td = TreeData(fill(SVector(0.0), n), leafsize)
         @test subtree_range(td, 1) == 1:n

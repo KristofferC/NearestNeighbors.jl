@@ -32,8 +32,10 @@ function inrange_impl(tree::NNTree, point::AbstractVector{<:Number}, radius::Num
     return inrange_impl!(Int[], tree, point, radius, skip)
 end
 
-function inrange_impl(tree::NNTree, points::AbstractVector{T}, radius::Number, skip::F,
-                      parallel::Bool) where {T <: AbstractVector, F}
+function inrange_impl(
+        tree::NNTree, points::AbstractVector{T}, radius::Number, skip::F,
+        parallel::Bool
+    ) where {T <: AbstractVector, F}
     check_input(tree, points)
     check_for_nan_in_points(points)
     check_radius(radius)
@@ -139,8 +141,10 @@ function inrangecount_impl(tree::NNTree, point::AbstractVector{<:Number}, radius
     return inrange_point!(tree, point, radius, nothing, skip)
 end
 
-function inrangecount_impl(tree::NNTree, points::AbstractVector{T}, radius::Number, skip::F,
-                           parallel::Bool) where {T <: AbstractVector, F}
+function inrangecount_impl(
+        tree::NNTree, points::AbstractVector{T}, radius::Number, skip::F,
+        parallel::Bool
+    ) where {T <: AbstractVector, F}
     check_input(tree, points)
     check_for_nan_in_points(points)
     check_radius(radius)
