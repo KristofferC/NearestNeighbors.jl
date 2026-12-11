@@ -62,7 +62,8 @@ nothing # hide
 fig # hide
 ```
 
-Box searches are not supported for a `PeriodicTree`.
+A function can be passed as the first argument here as well, and box searches
+work with a `FilteredTree`. They are not supported for a `PeriodicTree`.
 
 ## Many query points
 

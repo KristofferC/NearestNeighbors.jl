@@ -20,8 +20,12 @@ using Distances: Hamming
                 @test sort!(inrange(tree, region)) == expected
                 @test inrangecount(tree, region) == length(expected)
                 @test sort!(inrange!(Int32[], tree, region)) == expected
-                @test sort!(inrange(tree, region; skip = isodd)) == filter(iseven, expected)
-                @test inrangecount(tree, region; skip = isodd) == count(iseven, expected)
+                evens = FilteredTree(iseven, tree)
+                @test sort!(inrange(evens, region)) == filter(iseven, expected)
+                @test inrangecount(evens, region) == count(iseven, expected)
+                found = Int[]
+                @test inrange(i -> push!(found, i), tree, region) === nothing
+                @test sort!(found) == expected
             end
         end
         for tree in trees

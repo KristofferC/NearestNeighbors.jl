@@ -1,11 +1,13 @@
 # Range searches where the search region is an axis-aligned box
 
 """
-    inrange(tree::NNTree, region::HyperRectangle; skip = Returns(false)) -> indices
+    inrange(tree::NNTree, region::HyperRectangle) -> indices
+    inrange(f, tree::NNTree, region::HyperRectangle)
 
 Find all the points in the tree that are inside the axis-aligned box `region`,
 i.e. the points `p` with `region.mins[i] <= p[i] <= region.maxes[i]` in every
-dimension `i`. The indices are returned in no particular order.
+dimension `i`. The indices are returned in no particular order. With a function
+`f` as the first argument, `f(i)` is called for every index instead.
 
 This does not depend on the metric of the tree. It is not supported for a
 `PeriodicTree`.
@@ -16,34 +18,39 @@ tree = KDTree(rand(2, 100))
 inrange(tree, HyperRectangle([0.2, 0.3], [0.7, 0.5]))
 ```
 """
-@inline inrange(tree::NNTree, region::HyperRectangle; skip = Returns(false)) =
-    inrange_region!(Int[], tree, region, skip)
+inrange(tree::NNTree, region::HyperRectangle) = inrange_region!(Int[], tree, region)
+
+function inrange(f::F, tree::NNTree, region::HyperRectangle) where {F}
+    inner = base_tree(tree)
+    inrange_region(IndexCallback(f, get_tree(inner)), inner, region, skip_predicate(tree))
+    return nothing
+end
 
 """
-    inrange!(idxs, tree, region::HyperRectangle; skip = Returns(false))
+    inrange!(idxs, tree, region::HyperRectangle)
 
 Same as `inrange` with a `HyperRectangle` but stores the results in the (empty)
 input vector `idxs`.
 """
-@inline function inrange!(idxs::AbstractVector, tree::NNTree, region::HyperRectangle; skip = Returns(false))
+function inrange!(idxs::AbstractVector, tree::NNTree, region::HyperRectangle)
     length(idxs) == 0 || throw(ArgumentError("idxs must be empty"))
-    return inrange_region!(idxs, tree, region, skip)
+    return inrange_region!(idxs, tree, region)
 end
 
 """
-    inrangecount(tree::NNTree, region::HyperRectangle; skip = Returns(false)) -> count
+    inrangecount(tree::NNTree, region::HyperRectangle) -> count
 
 Count the points in the tree that are inside the axis-aligned box `region`.
 """
-@inline inrangecount(tree::NNTree, region::HyperRectangle; skip = Returns(false)) =
-    inrange_region(nothing, tree, region, skip)
+inrangecount(tree::NNTree, region::HyperRectangle) =
+    inrange_region(nothing, base_tree(tree), region, skip_predicate(tree))
 
-function inrange_region!(idxs, tree::NNTree, region::HyperRectangle, skip::F) where {F}
-    inrange_region(idxs, tree, region, skip)
-    inner_tree = get_tree(tree)
-    if inner_tree.reordered
+function inrange_region!(idxs, tree::NNTree, region::HyperRectangle)
+    inner = base_tree(tree)
+    inrange_region(idxs, inner, region, skip_predicate(tree))
+    if inner.reordered
         @inbounds for j in eachindex(idxs)
-            idxs[j] = inner_tree.indices[idxs[j]]
+            idxs[j] = inner.indices[idxs[j]]
         end
     end
     return idxs
