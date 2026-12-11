@@ -100,6 +100,11 @@ end
 end
 @inline _treeindex(node::TreeNode) = getfield(node, :index)
 
+"""
+    treeroot(tree) -> TreeNode
+
+Return the root node of a `KDTree` or `BallTree`.
+"""
 function treeroot(tree::Union{KDTree, BallTree})
     check_valid(tree)
     _tree_data(tree).n_leafs == 0 && throw(ArgumentError(TREE_WALK_EMPTY))

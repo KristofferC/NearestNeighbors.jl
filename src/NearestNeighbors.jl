@@ -22,6 +22,12 @@ export Euclidean,
        WeightedCityblock,
        WeightedMinkowski
 
+"""
+    NNTree{V, P}
+
+Abstract supertype of all trees. `V` is the type of the stored points and `P`
+the type of the metric.
+"""
 abstract type NNTree{V <: AbstractVector,P <: PreMetric} end
 
 # Trees whose storage can be taken over by the mutating constructors
