@@ -276,12 +276,12 @@ end
         r::Number, skip::F
     ) where {F}
     mask = zero(UInt64)
-    bit = one(UInt64)
     for z in leaf_range
         idx = tree.reordered ? z : tree.indices[z]
         in_range = !skip(tree.indices[z]) && check_in_range(tree.metric, tree.data[idx], point, r)
-        mask |= ifelse(in_range, bit, zero(UInt64))
-        bit <<= 1
+        # A shift rather than `ifelse`: LLVM 20 (Julia 1.13) turns that select
+        # back into a branch
+        mask |= UInt64(in_range) << ((z - first(leaf_range)) & 63)
     end
     mask == 0 && return 0
     count = count_ones(mask)
