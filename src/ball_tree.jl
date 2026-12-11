@@ -30,7 +30,8 @@ Creates a `BallTree` from the data using the given `metric` and `leafsize`.
 # Returns
 - `balltree`: A `BallTree` instance
 
-BallTree works with any metric and is often better for high-dimensional data.
+BallTree works with any metric. For the metrics that a `KDTree` supports, the
+`KDTree` is usually faster.
 """
 function BallTree(data::AbstractVector{V},
                   metric::Metric = Euclidean();
