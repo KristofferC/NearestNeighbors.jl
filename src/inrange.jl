@@ -64,18 +64,26 @@ end
 """
     inrange(f, tree::NNTree, point, radius)
 
-Call `f(i)` with the index `i` of every point in the tree which is closer than
-`radius` to `point`, in no particular order. Returns `nothing`.
+Call `f(i, d)` for every point in the tree which is closer than `radius` to
+`point`, where `i` is the index of the point and `d` its distance to `point`.
+The points come in no particular order. Returns `nothing`.
 
-This computes something from the points in range without storing their
-indices, and is convenient with `do` syntax.
+This computes something from the points in range without storing them, and is
+convenient with `do` syntax.
 
-# Example
+# Examples
 ```julia
-# The total weight of the points within 0.1 of `point`
+# The sum of the weights of the points within 0.1 of `point`
 total = Ref(0.0)
-inrange(tree, point, 0.1) do i
+inrange(tree, point, 0.1) do i, d
     total[] += weights[i]
+end
+
+# The indices and the distances of the points in range
+idxs, dists = Int[], Float64[]
+inrange(tree, point, 0.1) do i, d
+    push!(idxs, i)
+    push!(dists, d)
 end
 ```
 
@@ -86,7 +94,8 @@ function inrange(f::F, tree::NNTree, point::AbstractVector{<:Number}, radius::Nu
     check_input(inner, point)
     check_for_nan_in_points(point)
     check_radius(radius)
-    _inrange(inner, point, radius, IndexCallback(f, get_tree(inner)), skip_predicate(tree))
+    sink = IndexCallback(f, get_tree(inner), range_distance(inner, point, radius))
+    _inrange(inner, point, radius, sink, skip_predicate(tree))
     return nothing
 end
 

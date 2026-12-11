@@ -261,6 +261,30 @@ function periodic_images_overlap(tree::PeriodicTree, radius::Number)
     return false
 end
 
+# The distance from a stored point to the closest periodic image of the query
+# point. If the images cannot overlap, the first one in range is the only one.
+struct PeriodicDistance{T <: PeriodicTree, P, R}
+    tree::T
+    canonical_point::P
+    radius::R
+    overlap::Bool
+end
+
+function (d::PeriodicDistance)(x)
+    tree = d.tree
+    metric = tree.tree.metric
+    best = evaluate(metric, x, d.canonical_point)
+    for combo in tree.combos
+        dist = evaluate(metric, x, d.canonical_point + tree.box_widths .* combo)
+        !d.overlap && dist <= d.radius && return dist
+        best = min(best, dist)
+    end
+    return best
+end
+
+range_distance(tree::PeriodicTree, point, radius) =
+    PeriodicDistance(tree, canonicalize_point(tree, point), radius, periodic_images_overlap(tree, radius))
+
 function _inrange(tree::PeriodicTree{V},
     point::AbstractVector,
     radius::Number,

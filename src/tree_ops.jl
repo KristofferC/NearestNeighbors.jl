@@ -1,20 +1,38 @@
 const MaybeBitSet = Union{Nothing, BitSet}
 
 # Where a range search puts the points it finds: nowhere (they are only
-# counted), in a vector, or to a function that is called with every index.
-struct IndexCallback{F, T <: NNTree}
+# counted), in a vector, or to a function that is called for every point.
+# `dist` maps a stored point to its distance, which is then passed to the
+# function as well. It is `nothing` if the function only takes the index.
+struct IndexCallback{F, T <: NNTree, D}
     f::F
     tree::T
+    dist::D
 end
+IndexCallback(f, tree) = IndexCallback(f, tree, nothing)
 const IndexSink = Union{Nothing, Vector{<:Integer}, IndexCallback}
 
 # The searches produce indices into the data of the tree, which the callback
 # gets as indices into the original data.
 @inline function Base.push!(sink::IndexCallback, i::Integer)
     tree = sink.tree
-    sink.f(tree.reordered ? tree.indices[i] : Int(i))
+    orig_idx = tree.reordered ? tree.indices[i] : Int(i)
+    if sink.dist === nothing
+        sink.f(orig_idx)
+    else
+        sink.f(orig_idx, sink.dist(@inbounds tree.data[i]))
+    end
     return sink
 end
+
+# The distance from a stored point to the query point of a range search
+struct PointDistance{M, P}
+    metric::M
+    point::P
+end
+@inline (d::PointDistance)(x) = evaluate(d.metric, x, d.point)
+
+range_distance(tree::NNTree, point, radius) = PointDistance(tree.metric, point)
 
 @inline function Base.append!(sink::IndexCallback, idxs)
     for i in idxs
