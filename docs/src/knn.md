@@ -60,14 +60,14 @@ the tree, without getting the point back as its own nearest neighbor:
 knn(FilteredTree(!=(7), tree), data[:, 7], 3)
 ```
 
-A `FilteredTree` works with every search in the package. See
+A `FilteredTree` works with the range searches as well. See
 [Recipes](recipes.md) for more uses.
 
 ## Neighbors of the points in the tree
 
 [`allknn`](@ref) finds the `k` nearest neighbors of every point stored in the
 tree, not counting the point itself. [`allnn`](@ref) does the same for a
-single neighbor.
+single neighbor. Neither of them accepts a `FilteredTree`.
 
 ```@repl knn
 idxs, dists = allknn(tree, 3);
