@@ -97,7 +97,7 @@ end
 function _inrange(tree::BruteTree,
                   point::AbstractVector,
                   radius::Number,
-                  idx_in_ball::Union{Nothing, Vector{<:Integer}},
+                  idx_in_ball::IndexSink,
                   skip::F,) where {F}
     return inrange_kernel!(tree, point, radius, idx_in_ball, skip, nothing)
 end
@@ -106,7 +106,7 @@ end
 function inrange_kernel!(tree::BruteTree,
                          point::AbstractVector,
                          r::Number,
-                         idx_in_ball::Union{Nothing, Vector{<:Integer}},
+                         idx_in_ball::IndexSink,
                          skip::F,
                          dedup::MaybeBitSet) where {F}
     count = 0

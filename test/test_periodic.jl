@@ -406,8 +406,8 @@ end
             expected = findall(<=(radius), dists)
             @test sorted(inrange(tree, [q], radius)) == expected
             @test inrangecount(tree, [q], radius) == length(expected)
-            @test sorted(inrange(tree, [q], radius; skip = iseven)) == filter(!iseven, expected)
-            @test inrangecount(tree, [q], radius; skip = iseven) == count(!iseven, expected)
+            @test sorted(inrange(FilteredTree(!iseven, tree), [q], radius)) == filter(!iseven, expected)
+            @test inrangecount(FilteredTree(!iseven, tree), [q], radius) == count(!iseven, expected)
         end
     end
 end

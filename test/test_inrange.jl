@@ -104,13 +104,13 @@ end
             @test inrangecount(tree, queries, radius) == length.(expected)
             # `skip` is supported for all kinds of query points
             expected_skip = [filter(!skip, x) for x in expected]
-            @test sorted(inrange(tree, queries, radius; skip)) == expected_skip
-            @test sorted(inrange(tree, query_vecs, radius; skip)) == expected_skip
-            @test [sorted(inrange(tree, q, radius; skip)) for q in query_vecs] == expected_skip
-            @test inrangecount(tree, queries, radius; skip) == length.(expected_skip)
-            @test all(isempty, inrange(tree, queries, radius; skip = Returns(true)))
+            @test sorted(inrange(FilteredTree(!skip, tree), queries, radius)) == expected_skip
+            @test sorted(inrange(FilteredTree(!skip, tree), query_vecs, radius)) == expected_skip
+            @test [sorted(inrange(FilteredTree(!skip, tree), q, radius)) for q in query_vecs] == expected_skip
+            @test inrangecount(FilteredTree(!skip, tree), queries, radius) == length.(expected_skip)
+            @test all(isempty, inrange(FilteredTree(!(Returns(true)), tree), queries, radius))
             # Results are appended in the element type of the given vector
-            idxs = sorted(inrange!(Int32[], tree, query_vecs[1], radius; skip))
+            idxs = sorted(inrange!(Int32[], FilteredTree(!skip, tree), query_vecs[1], radius))
             @test idxs isa Vector{Int32} && idxs == expected_skip[1]
         end
     end
