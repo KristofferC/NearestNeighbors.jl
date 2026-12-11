@@ -40,6 +40,23 @@ dists
 nn(tree, queries)
 ```
 
+With many query points the searches run on multiple threads, if Julia was
+started with more than one (`julia --threads=N`). Pass `parallel = false` to
+turn that off. The same holds for [`allknn`](@ref), [`allnn`](@ref) and the
+range searches.
+
+## Limiting the distance
+
+With `maxdist`, only neighbors closer than that distance are returned, so the
+result can have fewer than `k` entries:
+
+```@repl knn
+knn(tree, [0.5, 0.5], 5; maxdist = 0.05)
+```
+
+This is faster than searching for all `k` neighbors and discarding those too
+far away, since the search never looks beyond `maxdist`.
+
 ## Searching a subset of the points
 
 A [`FilteredTree`](@ref) is a view of a tree that only contains the points

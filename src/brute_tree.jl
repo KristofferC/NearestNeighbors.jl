@@ -23,7 +23,7 @@ BruteTree performs exhaustive linear search and is useful as a baseline or for s
 Note: `leafsize` and `reorder` parameters are ignored for BruteTree.
 """
 function BruteTree(data::AbstractVector{V}, metric::PreMetric = Euclidean();
-                   reorder::Bool=false, leafsize::Int=0, storedata::Bool=true) where {V <: AbstractVector}
+                   reorder::Bool=false, leafsize::Int=0, storedata::Bool=true, parallel::Bool=false) where {V <: AbstractVector}
     check_for_nan(data)
     check_metric_dimension(metric, V)
 
@@ -40,6 +40,9 @@ afterwards throws an error.
 
 See also: [`KDTree!`](@ref), [`BallTree!`](@ref).
 """
+BruteTree!(old_tree::BruteTree, data::AbstractMatrix{<:Number}, args...; kwargs...) =
+    BruteTree!(old_tree, matrix_to_points(old_tree, data), args...; kwargs...)
+
 function BruteTree!(old_tree::BruteTree{V}, data::AbstractVector{V},
                     metric::PreMetric = old_tree.metric;
                     reorder::Bool=false, leafsize::Int=0, parallel::Bool=false) where {V <: AbstractVector}
@@ -55,7 +58,7 @@ function BruteTree!(old_tree::BruteTree{V}, data::AbstractVector{V},
 end
 
 function BruteTree(data::AbstractVecOrMat{T}, metric::PreMetric = Euclidean();
-                   reorder::Bool=false, leafsize::Int=0, storedata::Bool=true) where {T}
+                   reorder::Bool=false, leafsize::Int=0, storedata::Bool=true, parallel::Bool=false) where {T}
     dim = size(data, 1)
     BruteTree(copy_svec(T, data, Val(dim)),
               metric, reorder = reorder, leafsize = leafsize, storedata = storedata)
