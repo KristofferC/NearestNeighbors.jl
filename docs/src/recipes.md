@@ -4,8 +4,8 @@ Short solutions to problems that come up often.
 
 ## Excluding points from a search
 
-All searches take a `skip` keyword: a function that is called with the index
-of a candidate point and returns `true` if the point should be ignored.
+A [`FilteredTree`](@ref) restricts a search to the points whose index
+satisfies a predicate. It is a view of the tree, so creating one is free.
 
 ```@repl recipes
 import Random; Random.seed!(8) # hide
@@ -13,15 +13,15 @@ using NearestNeighbors
 data = rand(2, 100);
 tree = KDTree(data);
 visited = Set([3, 34, 42]);
-knn(tree, data[:, 3], 2; skip = in(visited))
+knn(FilteredTree(!in(visited), tree), data[:, 3], 2)
 ```
 
 A common case is finding the neighbors of a point that is itself in the tree.
-[`allknn`](@ref) does this for all points at once. For a single point, skip
-its own index:
+[`allknn`](@ref) does this for all points at once. For a single point, filter
+out its own index:
 
 ```@repl recipes
-knn(tree, data[:, 3], 2; skip = ==(3))
+knn(FilteredTree(!=(3), tree), data[:, 3], 2)
 ```
 
 ## Neighbors among the earlier points only
@@ -29,10 +29,10 @@ knn(tree, data[:, 3], 2; skip = ==(3))
 Some algorithms (for example Vecchia approximations of Gaussian processes)
 need, for every point `j`, its nearest neighbors among the points `1:j-1`.
 Trees are static, but this does not require building one tree per point: build
-a single tree and skip the points that come later.
+a single tree and filter out the points that come later.
 
 ```@repl recipes
-earlier = [knn(tree, data[:, j], 3; skip = >=(j))[1] for j in axes(data, 2)];
+earlier = [knn(FilteredTree(<(j), tree), data[:, j], 3)[1] for j in axes(data, 2)];
 earlier[1:5]
 ```
 
@@ -54,13 +54,13 @@ end
 nothing # hide
 ```
 
-The same works for the neighbors of the points in the tree, using `skip` to
-exclude each point from its own result:
+The same works for the neighbors of the points in the tree, with a
+`FilteredTree` to exclude each point from its own result:
 
 ```@example recipes
 neighbors = Vector{Vector{Int}}(undef, size(data, 2))
 Threads.@threads for i in axes(data, 2)
-    neighbors[i] = knn(tree, view(data, :, i), 3; skip = ==(i))[1]
+    neighbors[i] = knn(FilteredTree(!=(i), tree), view(data, :, i), 3)[1]
 end
 nothing # hide
 ```

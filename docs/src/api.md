@@ -8,6 +8,7 @@ KDTree
 BallTree
 BruteTree
 PeriodicTree
+FilteredTree
 KDTree!
 BallTree!
 BruteTree!

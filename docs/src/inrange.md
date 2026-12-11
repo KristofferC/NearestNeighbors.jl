@@ -4,8 +4,8 @@ A range search finds all points in the tree within a given distance of a query
 point.
 
 ```julia
-inrange(tree, points, radius; skip = Returns(false)) -> idxs
-inrangecount(tree, points, radius; skip = Returns(false)) -> count
+inrange(tree, points, radius) -> idxs
+inrangecount(tree, points, radius) -> count
 ```
 
 ```@repl inrange
@@ -17,8 +17,8 @@ idxs = inrange(tree, [0.5, 0.5], 0.1)
 ```
 
 The result is the indices of the points in `data`, in no particular order (use
-`sort!` on it if needed). As for [nearest neighbor searches](knn.md), `skip` is
-a predicate on the index that excludes points from the search.
+`sort!` on it if needed). As for [nearest neighbor searches](knn.md), a
+[`FilteredTree`](@ref) restricts the search to a subset of the points.
 
 If only the number of points is needed, [`inrangecount`](@ref) counts them
 without storing the indices:
@@ -37,6 +37,25 @@ queries = rand(2, 3);
 inrange(tree, queries, 0.1)
 inrangecount(tree, queries, 0.1)
 ```
+
+## Computing with the points in range
+
+Often the indices are only an intermediate step towards something else: a sum
+over the points in range, the largest value among them, and so on. Passing a
+function as the first argument calls it with the index of every point in
+range, without creating a vector of indices. With `do` syntax:
+
+```@repl inrange
+weights = rand(200);
+total = Ref(0.0);
+inrange(tree, [0.5, 0.5], 0.1) do i
+    total[] += weights[i]
+end
+total[]
+```
+
+`inrange` and `inrangecount` are the special cases of this that collect and
+count the indices.
 
 ## Pairs of points in the tree
 

@@ -4,8 +4,8 @@ A k-nearest neighbor (kNN) search finds the `k` points in the tree that are
 closest to a query point.
 
 ```julia
-knn(tree, points, k; skip = Returns(false)) -> idxs, dists
-nn(tree, points; skip = Returns(false)) -> idx, dist
+knn(tree, points, k) -> idxs, dists
+nn(tree, points) -> idx, dist
 ```
 
 ```@repl knn
@@ -40,17 +40,28 @@ dists
 nn(tree, queries)
 ```
 
-## Skipping points
+## Searching a subset of the points
 
-`skip` is a predicate on the index of a point. Points for which it returns
-`true` are ignored by the search. For example, to only search among the points
-with an even index:
+A [`FilteredTree`](@ref) is a view of a tree that only contains the points
+whose index satisfies a predicate. Searching it finds the nearest neighbors
+among those points. For example, to only search among the points with an even
+index:
 
 ```@repl knn
-knn(tree, [0.5, 0.5], 4; skip = isodd)
+evens = FilteredTree(iseven, tree);
+knn(evens, [0.5, 0.5], 4)
 ```
 
-See [Recipes](recipes.md) for more uses.
+Nothing is copied or rebuilt, so a `FilteredTree` is cheap enough to create for
+every query. This is how to find the neighbors of a point that is itself in
+the tree, without getting the point back as its own nearest neighbor:
+
+```@repl knn
+knn(FilteredTree(!=(7), tree), data[:, 7], 3)
+```
+
+A `FilteredTree` works with every search in the package. See
+[Recipes](recipes.md) for more uses.
 
 ## Neighbors of the points in the tree
 

@@ -38,7 +38,8 @@ idxs = inrange(tree, point, 0.1)         # all points within a distance of 0.1
   `inrangecount`), for one or many query points.
 * Searches among the points of the tree itself (`allknn`, `allnn`,
   `inrange_pairs`).
-* Periodic boundary conditions with `PeriodicTree`.
+* Periodic boundary conditions with `PeriodicTree`, and searches in a subset of
+  the points with `FilteredTree`.
 * Multithreaded tree construction.
 * An API for walking the nodes of a tree.
 

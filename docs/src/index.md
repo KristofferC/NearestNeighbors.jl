@@ -52,5 +52,5 @@ fig # hide
 - [Metrics](metrics.md): supported and custom distance measures.
 - [Periodic boundaries](periodic.md): searches in periodic domains.
 - [Tree traversal](traversal.md): walking the nodes of a tree.
-- [Recipes](recipes.md): skipping points, threading, box queries, memory-mapped data.
+- [Recipes](recipes.md): searching subsets of the points, threading, memory-mapped data.
 - [API reference](api.md): all docstrings.
