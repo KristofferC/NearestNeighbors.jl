@@ -55,6 +55,9 @@ passing `old_tree.data` is an error.
 
 See also: [`BallTree!`](@ref), [`BruteTree!`](@ref).
 """
+KDTree!(old_tree::KDTree, data::AbstractMatrix{<:Number}, args...; kwargs...) =
+    KDTree!(old_tree, matrix_to_points(old_tree, data), args...; kwargs...)
+
 function KDTree!(old_tree::KDTree{V},
                  data::AbstractVector{V},
                  metric::M = old_tree.metric;

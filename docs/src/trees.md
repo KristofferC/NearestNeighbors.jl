@@ -166,6 +166,6 @@ nothing # hide
 ```
 
 The old tree is invalidated by the call and using it afterwards throws an
-error. The new points must be given as a vector of points of the same type as
-the old tree was built from (a matrix is not accepted), and must not alias the
-old tree's internal storage.
+error. The new points must have the same dimension and element type as those
+of the old tree, and must not alias the old tree's internal storage. A vector
+of points avoids the copy that a matrix needs.

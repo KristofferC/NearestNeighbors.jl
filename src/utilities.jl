@@ -178,3 +178,38 @@ function check_for_nan_in_points(points::AbstractVector{<:AbstractVector})
     end
     return
 end
+
+# Queries with many points run on several threads when there is enough work to
+# pay for it.
+const MIN_POINTS_PER_TASK = 128
+
+default_parallel() = Threads.nthreads() > 1
+
+# Call `f(range)` for ranges that together cover `1:n`, on several threads if
+# `parallel`. An exception thrown by `f` is rethrown as it is.
+function foreach_chunk(f::F, n::Int, parallel::Bool) where {F}
+    nchunks = parallel ? min(4 * Threads.nthreads(), n ÷ MIN_POINTS_PER_TASK) : 1
+    if nchunks <= 1
+        f(1:n)
+        return
+    end
+    tasks = map(1:nchunks) do c
+        range = (1 + (c - 1) * n ÷ nchunks):(c * n ÷ nchunks)
+        Threads.@spawn f(range)
+    end
+    for task in tasks
+        try
+            wait(task)
+        catch err
+            err isa TaskFailedException ? throw(err.task.exception) : rethrow()
+        end
+    end
+    return
+end
+
+# The mutating constructors also take the points as the columns of a matrix
+function matrix_to_points(::NNTree{V}, data::AbstractMatrix{T}) where {V, T}
+    size(data, 1) == length(V) || throw(ArgumentError(
+        "dimension of input points:$(size(data, 1)) and tree data:$(length(V)) must agree"))
+    return copy_svec(T, data, Val(length(V)))
+end

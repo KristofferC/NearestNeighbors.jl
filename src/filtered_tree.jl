@@ -62,5 +62,5 @@ PeriodicTree(::FilteredTree, bounds_min, bounds_max) =
 # be, or how the result should be indexed without them.
 not_filterable(f, alt) = throw(ArgumentError(
     "`$f` is not supported for a FilteredTree, call `$alt` for each point of interest instead"))
-allknn(::FilteredTree, ::Int) = not_filterable(:allknn, :knn)
-allnn(::FilteredTree) = not_filterable(:allnn, :nn)
+allknn(::FilteredTree, ::Int; kwargs...) = not_filterable(:allknn, :knn)
+allnn(::FilteredTree; kwargs...) = not_filterable(:allnn, :nn)

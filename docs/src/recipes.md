@@ -56,25 +56,15 @@ neighbors.
 ## Threading queries
 
 Queries only read from the tree, so any number of them can run at the same
-time. The functions taking many query points run on a single thread, but it is
-easy to split the work up yourself:
-
-```@example recipes
-queries = rand(2, 1000)
-idxs = Vector{Vector{Int}}(undef, size(queries, 2))
-Threads.@threads for i in axes(queries, 2)
-    idxs[i] = inrange(tree, view(queries, :, i), 0.1)
-end
-nothing # hide
-```
-
-The same works for the neighbors of the points in the tree, with a
-`FilteredTree` to exclude each point from its own result:
+time. The functions taking many query points do this themselves, see
+[Nearest neighbor searches](knn.md). For anything else, split the work up
+yourself, here to find the neighbors of each point among the points with a
+lower index:
 
 ```@example recipes
 neighbors = Vector{Vector{Int}}(undef, size(data, 2))
 Threads.@threads for i in axes(data, 2)
-    neighbors[i] = knn(FilteredTree(!=(i), tree), view(data, :, i), 3)[1]
+    neighbors[i] = knn(FilteredTree(<(i), tree), view(data, :, i), 3)[1]
 end
 nothing # hide
 ```
