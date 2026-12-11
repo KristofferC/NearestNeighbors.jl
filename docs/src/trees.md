@@ -6,7 +6,7 @@ types:
 * [`KDTree`](@ref): recursively splits the points with axis-aligned
   hyperplanes. The best choice for low-dimensional data.
 * [`BallTree`](@ref): recursively groups the points into hyperspheres. Works
-  with any metric and copes better with higher dimensions.
+  with any metric.
 * [`BruteTree`](@ref): not a tree at all, it checks every point. Useful as a
   baseline and for small data sets.
 * [`PeriodicTree`](@ref): wraps one of the above for searches in a periodic
@@ -112,6 +112,37 @@ BallTree(data, Minkowski(3.5))
 ```@repl trees
 KDTree(data; leafsize = 10, reorder = false, parallel = false)
 ```
+
+## Which tree to use
+
+Use a `KDTree` if the metric allows it, and a `BallTree` for other metrics. A
+`BruteTree` has nothing to build and is the best choice for a small number of
+points, and in high dimensions where the trees can no longer rule out much of
+the data.
+
+The figure shows the time to find the 10 nearest neighbors of a point among
+100 000 uniformly random points with the `Euclidean` metric, on one thread.
+Uniform data is the hardest case for the trees. Real data often has more
+structure than its number of dimensions suggests, which moves the point where
+brute force wins further to the right.
+
+```@example trees
+rows = [split(line, ',') for line in readlines(joinpath(@__DIR__, "assets", "tree_timings.csv"))[2:end]] # hide
+fig = Figure(size = (820, 340)) # hide
+ax1 = Axis(fig[1, 1]; xlabel = "dimension", ylabel = "time per query (μs)", yscale = log10, title = "10 nearest neighbors") # hide
+ax2 = Axis(fig[1, 2]; xlabel = "dimension", ylabel = "time (ms)", yscale = log10, title = "building the tree") # hide
+for (i, name) in enumerate(("KDTree", "BallTree", "BruteTree")) # hide
+    sel = filter(r -> r[1] == name, rows) # hide
+    dims = parse.(Int, getindex.(sel, 2)) # hide
+    scatterlines!(ax1, dims, parse.(Float64, getindex.(sel, 4)); color = COLORS[i], label = name) # hide
+    scatterlines!(ax2, dims, parse.(Float64, getindex.(sel, 3)); color = COLORS[i], label = name) # hide
+end # hide
+axislegend(ax1; position = :rb) # hide
+fig # hide
+```
+
+The numbers come from `docs/benchmarks/tree_timings.jl` and depend on the
+machine, but the picture is the same elsewhere.
 
 ## Rebuilding a tree
 
