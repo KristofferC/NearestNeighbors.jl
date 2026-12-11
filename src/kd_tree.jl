@@ -27,7 +27,7 @@ Creates a `KDTree` from the data using the given `metric` and `leafsize`.
 # Returns
 - `kdtree`: A `KDTree` instance
 
-KDTree works best for low-dimensional data with axis-aligned metrics.
+KDTree is usually the fastest tree but only supports the Minkowski metrics.
 """
 function KDTree(data::AbstractVector{V},
                 metric::M = Euclidean();

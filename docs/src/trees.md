@@ -4,7 +4,7 @@ All searches go through a tree that is built once from the data. There are four
 types:
 
 * [`KDTree`](@ref): recursively splits the points with axis-aligned
-  hyperplanes. The best choice for low-dimensional data.
+  hyperplanes. Usually the fastest, but only for the Minkowski metrics.
 * [`BallTree`](@ref): recursively groups the points into hyperspheres. Works
   with any metric.
 * [`BruteTree`](@ref): not a tree at all, it checks every point. Useful as a
@@ -115,7 +115,11 @@ KDTree(data; leafsize = 10, reorder = false, parallel = false)
 
 ## Which tree to use
 
-Use a `KDTree` if the metric allows it, and a `BallTree` for other metrics. A
+Use a `KDTree` if the metric allows it, and a `BallTree` for other metrics.
+With the same metric a `KDTree` is nearly always the faster of the two. The
+exception is data in a high-dimensional space (tens of dimensions or more)
+that lies close to a much lower-dimensional surface not aligned with the
+axes, where a `BallTree` can be several times faster. A
 `BruteTree` has nothing to build and is the best choice for a small number of
 points, and in high dimensions where the trees can no longer rule out much of
 the data.
