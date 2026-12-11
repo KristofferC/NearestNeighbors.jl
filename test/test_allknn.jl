@@ -19,7 +19,7 @@ using Test
             # BruteTree doesn't support reorder (no indices field)
             tree = Tree === BruteTree ? Tree(data) : Tree(data; leafsize=8, reorder)
             for treelike in (tree, PeriodicTree(tree, bounds_min, bounds_max))
-                idxs, dists = allknn(treelike, k, true)
+                idxs, dists = allknn(treelike, k)
                 @test length(idxs) == size(data, 2)
                 @test length(dists) == size(data, 2)
                 @test all(length(v) == k for v in idxs)
@@ -29,7 +29,7 @@ using Test
                 for i in 1:size(data, 2)
                     point = SVector{3,Float64}(data[:, i])
                     skip_self = x -> x == i
-                    exp_idxs, exp_dists = knn(treelike, point, k, true, skip_self)
+                    exp_idxs, exp_dists = knn(treelike, point, k; skip = skip_self)
                     @test idxs[i] == exp_idxs
                     @test dists[i] == exp_dists
                     @test !(i in idxs[i])
@@ -58,7 +58,7 @@ end
                 for i in 1:size(data, 2)
                     point = SVector{3,Float64}(data[:, i])
                     skip_self = x -> x == i
-                    exp_idx, exp_dist = nn(treelike, point, skip_self)
+                    exp_idx, exp_dist = nn(treelike, point; skip = skip_self)
                     @test idxs[i] == exp_idx
                     @test dists[i] == exp_dist
                     @test idxs[i] != i

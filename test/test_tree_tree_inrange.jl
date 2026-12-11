@@ -1,5 +1,6 @@
 module TestTreeTreeInrange
 isdefined(Main, :TestSetup) || @eval Main include(joinpath(@__DIR__, "TestSetup.jl"))
+using ..Main.TestSetup: sorted
 
 using NearestNeighbors
 using Distances: evaluate
@@ -15,7 +16,7 @@ using Test
     brutree = BruteTree(data)
     radius = 0.25
 
-    expected_self_raw = inrange(tree, data, radius, true)
+    expected_self_raw = sorted(inrange(tree, data, radius))
     expected_self = [filter(!=(i), expected_self_raw[i]) for i in 1:size(data, 2)]
     npoints = size(data, 2)
     function adjacency_from_pairs(pairs, n)
@@ -29,21 +30,21 @@ using Test
         res
     end
 
-    actual_self = adjacency_from_pairs(inrange_pairs(tree, radius, true), npoints)
+    actual_self = adjacency_from_pairs(sorted(inrange_pairs(tree, radius)), npoints)
     @test actual_self == expected_self
 
     skip_idx = 1
     skip_first = x -> x == skip_idx
     points_vec = [SVector{3,Float64}(data[:, i]) for i in 1:size(data, 2)]
-    expected_skip_raw = inrange(tree, points_vec, radius, true, skip_first)
+    expected_skip_raw = sorted(inrange(tree, points_vec, radius; skip = skip_first))
     expected_skip = [i == skip_idx ? Int[] : filter(x -> x != skip_idx && x != i, expected_skip_raw[i]) for i in 1:npoints]
-    actual_skip = adjacency_from_pairs(inrange_pairs(tree, radius, true, skip_first), npoints)
+    actual_skip = adjacency_from_pairs(sorted(inrange_pairs(tree, radius; skip = skip_first)), npoints)
     @test actual_skip == expected_skip
 
     # Self pairs: do not double count mirrored neighbors or include self
     radius_self = 0.6
-    full = inrange(tree, data, radius_self, true)
-    selfpairs = inrange_pairs(tree, radius_self, true)
+    full = sorted(inrange(tree, data, radius_self))
+    selfpairs = sorted(inrange_pairs(tree, radius_self))
 
     @test all(p -> p[1] < p[2], selfpairs)
     adj_pairs = Set{Tuple{Int,Int}}()
@@ -56,14 +57,14 @@ using Test
     @test Set(selfpairs) == adj_pairs
 
     # BallTree parity
-    b_full_raw = inrange(btree, data, radius_self, true)
+    b_full_raw = sorted(inrange(btree, data, radius_self))
     b_full = [filter(!=(i), b_full_raw[i]) for i in 1:npoints]
-    b_pairs = inrange_pairs(btree, radius_self, true)
+    b_pairs = sorted(inrange_pairs(btree, radius_self))
     b_adj_pairs = adjacency_from_pairs(b_pairs, npoints)
     @test b_adj_pairs == b_full
 
     # BruteTree parity
-    br_pairs = inrange_pairs(brutree, radius_self, true)
+    br_pairs = sorted(inrange_pairs(brutree, radius_self))
     @test Set(br_pairs) == Set(selfpairs)
 
     # All trees produce identical results

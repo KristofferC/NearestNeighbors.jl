@@ -13,6 +13,9 @@ Distances.evaluate(::CustomMetric1, a::AbstractVector, b::AbstractVector) = maxi
 struct CustomMetric2 <: Metric end
 Distances.evaluate(::CustomMetric2, a::AbstractVector, b::AbstractVector) = norm(a - b) / (norm(a) + norm(b))
 
+# Sort the result of a range search (for one or for several query points)
+sorted(x) = x isa AbstractVector{<:AbstractVector} ? sort!.(x) : sort!(x)
+
 const metrics = [Chebyshev(), Euclidean(), Minkowski(3.5)]
 const fullmetrics = [metrics; Hamming(); CustomMetric1(); CustomMetric2()]
 const trees = [KDTree, BallTree]
@@ -35,7 +38,7 @@ function monkey_tests(TreeType, metrics_to_test)
                     for j = 1:5
                         tree = TreeType(data, metric; leafsize = rand(1:15))
                         n = rand(1:size_data)
-                        idx, dist = knn(tree, data[:,n], rand(1:30), true)
+                        idx, dist = knn(tree, data[:,n], rand(1:30))
                         @test issorted(dist) == true
                         @test n == idx[1]
                     end
@@ -51,8 +54,8 @@ function monkey_tests(TreeType, metrics_to_test)
                     btree = BruteTree(data, metric)
                     k = rand(1:12)
                     p = rand(dim_data)
-                    idx, dist = knn(tree, p, k, true)
-                    bidx, bdist = knn(btree, p, k, true)
+                    idx, dist = knn(tree, p, k)
+                    bidx, bdist = knn(btree, p, k)
                     @test idx == bidx
                     @test dist ≈ bdist
                 end
@@ -69,8 +72,8 @@ function monkey_tests(TreeType, metrics_to_test)
                     p = 0.5 * ones(dim_data)
                     r = 0.3
 
-                    idxs = inrange(tree, p, r, true)
-                    bidxs = inrange(btree, p, r, true)
+                    idxs = sorted(inrange(tree, p, r))
+                    bidxs = sorted(inrange(btree, p, r))
 
                     @test idxs == bidxs
                 end
@@ -87,7 +90,7 @@ function monkey_tests(TreeType, metrics_to_test)
                     r = 0.1
                     while length(idxs_ball) < 10
                         r *= 2.0
-                        idxs_ball = inrange(tree, point, r, true)
+                        idxs_ball = sorted(inrange(tree, point, r))
                     end
                     idxs_knn, dists = knn(tree, point, length(idxs_ball))
 

@@ -92,6 +92,7 @@ include("datafreetree.jl")
 include("tree_walk.jl")
 include("knn.jl")
 include("inrange.jl")
+include("deprecated.jl")
 
 # Type for internal distance calculations (before eval_end)
 dist_type_internal(tree::NNTree{V}) where V = get_T(eltype(V))

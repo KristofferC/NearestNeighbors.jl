@@ -22,12 +22,12 @@ using Distances: evaluate, WeightedEuclidean
                 @test idxs == 8
                 @test evaluate(metric, [0.2, 0.2], zeros(2)) ≈ dists
 
-                idxs, dists = knn(tree, [0.1, 0.8], 3, true)
+                idxs, dists = knn(tree, [0.1, 0.8], 3)
                 @test idxs == [3, 2, 5]
 
                 X = [0.8 0.1; 0.8 0.8]
-                idxs1, dists1 = knn(tree, X, 1, true)
-                idxs2, dists2 = knn(tree, view(X,:,1:2), 1, true)
+                idxs1, dists1 = knn(tree, X, 1)
+                idxs2, dists2 = knn(tree, view(X,:,1:2), 1)
                 @test idxs1 == idxs2
                 @test dists1 == dists2
                 @test idxs1[1][1] == 8
@@ -37,7 +37,7 @@ using Distances: evaluate, WeightedEuclidean
                 @test idxs[1] == 8
                 @test idxs[2] == 3
 
-                idxs, dists = knn(tree, [SVector{2, Float64}(0.8,0.8), SVector{2, Float64}(0.1,0.8)], 1, true)
+                idxs, dists = knn(tree, [SVector{2, Float64}(0.8,0.8), SVector{2, Float64}(0.1,0.8)], 1)
                 @test idxs[1][1] == 8
                 @test idxs[2][1] == 3
 
@@ -45,7 +45,7 @@ using Distances: evaluate, WeightedEuclidean
                 @test idxs[1] == 8
                 @test idxs[2] == 3
 
-                idxs, dists = knn(tree, [1//10, 8//10], 3, true)
+                idxs, dists = knn(tree, [1//10, 8//10], 3)
                 @test idxs == [3, 2, 5]
 
                 @test_throws ArgumentError knn(tree, [0.1, 0.8], -1) # k < 0
@@ -53,7 +53,7 @@ using Distances: evaluate, WeightedEuclidean
                 @test_throws ArgumentError knn(tree, [0.1], 10) # n_dim != trees dim
 
                 empty_tree = TreeType(rand(2,0), metric; leafsize=2)
-                idxs, dists = knn(empty_tree, [0.5, 0.5], 0, true)
+                idxs, dists = knn(empty_tree, [0.5, 0.5], 0)
                 @test idxs == Int[]
                 @test_throws ArgumentError knn(empty_tree, [0.1, 0.8], -1) # k < 0
                 @test_throws ArgumentError knn(empty_tree, [0.1, 0.8], 1)  # k > n_points
@@ -79,11 +79,11 @@ end
         function test(data)
             tree = TreeType(data)
 
-            idxs, dists = knn(tree, data[:, 10], 2, true)
+            idxs, dists = knn(tree, data[:, 10], 2)
             first_idx = idxs[1]
             second_idx = idxs[2]
 
-            idxs, dists = knn(tree, data[:, 10], 2, true, i -> i == first_idx)
+            idxs, dists = knn(tree, data[:, 10], 2; skip = i -> i == first_idx)
             @test idxs[1] == second_idx
         end
         data = rand(2, 1000)
@@ -93,7 +93,7 @@ end
 
     data = [[0.13380863416387367, 0.7845254987714512],[0.1563342025559629, 0.7956456895676077],[0.23320094627474594, 0.9055515160266435]]
     tree = KDTree(hcat(map(p -> [p[1], p[2]], data)...))
-    nearest, distance = knn(tree, [0.15, 0.8], 3, true, x -> x == 2)
+    nearest, distance = knn(tree, [0.15, 0.8], 3; skip = x -> x == 2)
     @test nearest == [1, 3]
     @test distance ≈ [0.02239688629947563, 0.13440059522389006]
 end
@@ -167,11 +167,11 @@ end
 @testset "Sorted partial kNN results" begin
     for Tree in (KDTree, BallTree, BruteTree), reorder in (false, true)
         tree = Tree([0.8 0.3 0.6]; reorder)
-        @test knn(tree, [0.0], 3, true, ==(3)) == ([2, 1], [0.3, 0.8])
-        @test knn(tree, [0.0], 3, true, Returns(true)) == (Int[], Float64[])
+        @test knn(tree, [0.0], 3; skip = ==(3)) == ([2, 1], [0.3, 0.8])
+        @test knn(tree, [0.0], 3; skip = Returns(true)) == (Int[], Float64[])
         for mask in 0:7
             skip = i -> !iszero(mask & (1 << (i - 1)))
-            idx, dist = knn(tree, [0.0], 3, true, skip)
+            idx, dist = knn(tree, [0.0], 3; skip)
             expected = filter(i -> !skip(i), [2, 3, 1])
             @test idx == expected
             @test dist == [0.8, 0.3, 0.6][expected]
