@@ -2,7 +2,6 @@ module NearestNeighbors
 
 using Distances: Distances, PreMetric, Metric, UnionMinkowskiMetric, eval_reduce, eval_end, eval_op, eval_start, evaluate, parameters, Euclidean, Cityblock, Minkowski, Chebyshev, Hamming, WeightedEuclidean, WeightedCityblock, WeightedMinkowski
 
-using ArraysOfArrays: VectorOfVectors
 using StaticArrays: StaticArrays, SVector
 using Base: setindex
 using AbstractTrees: AbstractTrees
@@ -88,6 +87,7 @@ get_tree(tree::NNTree) = tree
 include("hyperspheres.jl")
 include("hyperrectangles.jl")
 include("evaluation.jl")
+include("vector_of_vectors.jl")
 include("utilities.jl")
 include("tree_data.jl")
 include("tree_ops.jl")

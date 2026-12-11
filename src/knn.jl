@@ -99,7 +99,7 @@ exist, both vectors are empty.
 - `distances`: Distances to the k nearest neighbors
 
 For several points, both are vectors with one entry per point. The entries are
-views into one contiguous array (a `VectorOfVectors` from ArraysOfArrays.jl).
+views into one contiguous array (a [`NearestNeighbors.VectorOfVectors`](@ref)).
 
 To search among a subset of the points, wrap the tree in a [`FilteredTree`](@ref).
 

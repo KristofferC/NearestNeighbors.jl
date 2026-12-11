@@ -41,4 +41,16 @@ using Test
     @test all(isempty, knn(tree, queries, 0)[1])
 end
 
+@testset "VectorOfVectors" begin
+    v = NearestNeighbors.VectorOfVectors([1, 2, 3, 4, 5], [1, 3, 3, 6])
+    @test v == [[1, 2], Int[], [3, 4, 5]]
+    @test length(v) == 3
+    @test_throws BoundsError v[4]
+    @test summary(v) == "3-element VectorOfVectors{Int64}"
+    # Elements are views of the data
+    v[1][1] = 10
+    @test v.data[1] == 10
+    @test collect(v[3]) isa Vector{Int}
+end
+
 end # module

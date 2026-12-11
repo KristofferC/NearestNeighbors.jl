@@ -31,9 +31,9 @@ nn(tree, [0.5, 0.5])
 Several points can be queried at once, given in the same formats as the data
 of a tree: the columns of a matrix or a vector of points. The result then has
 one entry per query point. The entries are views into a single array holding
-the results of all points one after the other (a `VectorOfVectors` from
-[ArraysOfArrays.jl](https://github.com/JuliaArrays/ArraysOfArrays.jl)), which
-avoids allocating a vector for every point. Use `collect` on an entry for a
+the results of all points one after the other (a
+[`NearestNeighbors.VectorOfVectors`](@ref)), which avoids allocating a vector
+for every point. Use `collect` on an entry for a
 `Vector` of its own.
 
 ```@repl knn

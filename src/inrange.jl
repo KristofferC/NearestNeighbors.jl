@@ -15,7 +15,7 @@ The indices are returned in no particular order.
 # Returns
 - `indices`: Vector of indices of points within the radius. For several points,
   a vector with one entry per point, where the entries are views into one
-  contiguous array (a `VectorOfVectors` from ArraysOfArrays.jl).
+  contiguous array (a [`NearestNeighbors.VectorOfVectors`](@ref)).
 
 See also: `inrange!`, `inrangecount`, `inrange_pairs`.
 """

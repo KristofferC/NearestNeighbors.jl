@@ -33,6 +33,12 @@ inrangecount
 inrange_pairs
 ```
 
+## Results
+
+```@docs
+NearestNeighbors.VectorOfVectors
+```
+
 ## Tree traversal
 
 ```@docs
