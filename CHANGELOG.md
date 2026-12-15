@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
+
+### New features
 
 - Points can be given as tuples of numbers, both the data of a tree
   (`KDTree([(0.0, 1.0), (2.0, 3.0)])`) and the query points
