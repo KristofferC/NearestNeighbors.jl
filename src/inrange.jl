@@ -25,8 +25,8 @@ To search among a subset of the points, wrap the tree in a [`FilteredTree`](@ref
 
 See also: [`inrange!`](@ref), [`inrangecount`](@ref), [`inrange_pairs`](@ref).
 """
-@inline inrange(tree::NNTree, points::AbstractVecOrMat, radius::Number; parallel::Bool = default_parallel()) =
-    inrange_impl(base_tree(tree), points, radius, skip_predicate(tree), parallel)
+@inline inrange(tree::NNTree, points::Union{AbstractVecOrMat, TuplePoint}, radius::Number; parallel::Bool = default_parallel()) =
+    inrange_impl(base_tree(tree), as_points(points), radius, skip_predicate(tree), parallel)
 
 function inrange_impl(tree::NNTree, point::AbstractVector{<:Number}, radius::Number, skip::F, parallel::Bool) where {F}
     return inrange_impl!(Int[], tree, point, radius, skip)
@@ -91,6 +91,9 @@ end
 
 See also: [`inrange!`](@ref), [`inrangecount`](@ref).
 """
+inrange(f::F, tree::NNTree, point::TuplePoint, radius::Number) where {F} =
+    inrange(f, tree, as_points(point), radius)
+
 function inrange(f::F, tree::NNTree, point::AbstractVector{<:Number}, radius::Number) where {F}
     inner = base_tree(tree)
     check_input(inner, point)
@@ -110,8 +113,8 @@ element type of the result.
 
 See also: [`inrange`](@ref), [`inrangecount`](@ref).
 """
-@inline inrange!(idxs::AbstractVector, tree::NNTree, point::AbstractVector{<:Number}, radius::Number) =
-    inrange_impl!(idxs, base_tree(tree), point, radius, skip_predicate(tree))
+@inline inrange!(idxs::AbstractVector, tree::NNTree, point::Union{AbstractVector{<:Number}, TuplePoint}, radius::Number) =
+    inrange_impl!(idxs, base_tree(tree), as_points(point), radius, skip_predicate(tree))
 
 function inrange_impl!(idxs::AbstractVector, tree::NNTree, point::AbstractVector{<:Number}, radius::Number, skip::F) where {F}
     check_input(tree, point)
@@ -131,8 +134,8 @@ count per point.
 
 The arguments are those of [`inrange`](@ref).
 """
-@inline inrangecount(tree::NNTree, points::AbstractVecOrMat, radius::Number; parallel::Bool = default_parallel()) =
-    inrangecount_impl(base_tree(tree), points, radius, skip_predicate(tree), parallel)
+@inline inrangecount(tree::NNTree, points::Union{AbstractVecOrMat, TuplePoint}, radius::Number; parallel::Bool = default_parallel()) =
+    inrangecount_impl(base_tree(tree), as_points(points), radius, skip_predicate(tree), parallel)
 
 function inrangecount_impl(tree::NNTree, point::AbstractVector{<:Number}, radius::Number, skip::F, parallel::Bool) where {F}
     check_input(tree, point)

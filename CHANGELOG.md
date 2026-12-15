@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Points can be given as tuples of numbers, both the data of a tree
+  (`KDTree([(0.0, 1.0), (2.0, 3.0)])`) and the query points
+  (`knn(tree, (0.5, 0.5), 1)`). They are converted to `SVector`s.
+
 ## 1.0.0
 
 Changes to make in code written for 0.4 are described in

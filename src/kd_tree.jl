@@ -22,6 +22,7 @@ axis-aligned hyperplanes.
 # Arguments
 - `data`: The points, as a matrix of size `nd × np` with one point per column,
   or as a vector of points of a type with the dimension in it, like `SVector`
+  or a tuple
 - `metric`: The metric, `Euclidean`, `Chebyshev`, `Cityblock`, `Minkowski` or
   one of their weighted variants. Default: `Euclidean()`
 
@@ -66,6 +67,8 @@ See also: [`BallTree!`](@ref), [`BruteTree!`](@ref).
 """
 KDTree!(old_tree::KDTree, data::AbstractMatrix{<:Number}, args...; kwargs...) =
     KDTree!(old_tree, matrix_to_points(old_tree, data), args...; kwargs...)
+KDTree!(old_tree::KDTree, data::AbstractVector{<:TuplePoint}, args...; kwargs...) =
+    KDTree!(old_tree, as_points(data), args...; kwargs...)
 
 function KDTree!(
         old_tree::KDTree{V},
@@ -140,6 +143,9 @@ end
 function KDTree(data::AbstractVecOrMat{T}, metric::MinkowskiMetric = Euclidean(); kwargs...) where {T <: Number}
     return KDTree(copy_svec(T, data, Val(size(data, 1))), metric; kwargs...)
 end
+
+KDTree(data::AbstractVector{<:TuplePoint}, metric::PreMetric = Euclidean(); kwargs...) =
+    KDTree(as_points(data), metric; kwargs...)
 
 function KDTree(data::AbstractVecOrMat, metric::PreMetric; kwargs...)
     metric isa MinkowskiMetric && throw(MethodError(KDTree, (data, metric)))

@@ -16,7 +16,7 @@ data sets.
 
 # Arguments
 - `data`: The points, as a matrix of size `nd × np` with one point per column,
-  or as a vector of points
+  or as a vector of points (vectors or tuples)
 - `metric`: The metric, any `PreMetric` from Distances.jl or a custom one. Default: `Euclidean()`
 
 The keyword arguments of the other trees (`leafsize`, `reorder`, `parallel`)
@@ -46,6 +46,8 @@ See also: [`KDTree!`](@ref), [`BallTree!`](@ref).
 """
 BruteTree!(old_tree::BruteTree, data::AbstractMatrix{<:Number}, args...; kwargs...) =
     BruteTree!(old_tree, matrix_to_points(old_tree, data), args...; kwargs...)
+BruteTree!(old_tree::BruteTree, data::AbstractVector{<:TuplePoint}, args...; kwargs...) =
+    BruteTree!(old_tree, as_points(data), args...; kwargs...)
 
 function BruteTree!(
         old_tree::BruteTree{V}, data::AbstractVector{V},
@@ -62,6 +64,9 @@ function BruteTree!(
     buffer === data || copyto!(buffer, data)
     return BruteTree(buffer, metric, false, Ref(true))
 end
+
+BruteTree(data::AbstractVector{<:TuplePoint}, metric::PreMetric = Euclidean(); kwargs...) =
+    BruteTree(as_points(data), metric; kwargs...)
 
 function BruteTree(data::AbstractVecOrMat{T}, metric::PreMetric = Euclidean(); kwargs...) where {T}
     return BruteTree(copy_svec(T, data, Val(size(data, 1))), metric; kwargs...)

@@ -36,8 +36,8 @@ To search among a subset of the points, wrap the tree in a [`FilteredTree`](@ref
 
 See also: [`knn!`](@ref), [`nn`](@ref), [`allknn`](@ref).
 """
-@inline knn(tree::NNTree, points::AbstractVecOrMat, k::Integer; maxdist = nothing, parallel::Bool = default_parallel()) =
-    knn_impl(base_tree(tree), points, Int(k), skip_predicate(tree), maxdist, parallel)
+@inline knn(tree::NNTree, points::Union{AbstractVecOrMat, TuplePoint}, k::Integer; maxdist = nothing, parallel::Bool = default_parallel()) =
+    knn_impl(base_tree(tree), as_points(points), Int(k), skip_predicate(tree), maxdist, parallel)
 
 function knn_impl(
         tree::NNTree{V}, point::AbstractVector{T}, k::Int, skip::F,
@@ -84,10 +84,11 @@ found, so they must support `resize!` in that case.
 See also: [`knn`](@ref).
 """
 @inline knn!(
-    idxs::AbstractVector{<:Integer}, dists::AbstractVector, tree::NNTree, point::AbstractVector{<:Number}, k::Integer;
+    idxs::AbstractVector{<:Integer}, dists::AbstractVector, tree::NNTree,
+    point::Union{AbstractVector{<:Number}, TuplePoint}, k::Integer;
     maxdist = nothing
 ) =
-    knn_impl!(idxs, dists, base_tree(tree), point, Int(k), skip_predicate(tree), maxdist)
+    knn_impl!(idxs, dists, base_tree(tree), as_points(point), Int(k), skip_predicate(tree), maxdist)
 
 function knn_impl!(
         idxs::AbstractVector{<:Integer}, dists::AbstractVector, tree::NNTree, point::AbstractVector{<:Number},
@@ -117,8 +118,8 @@ are not. Throws an `ArgumentError` if no point qualifies.
 
 See also: [`knn`](@ref), [`allnn`](@ref).
 """
-@inline nn(tree::NNTree, points::AbstractVecOrMat; parallel::Bool = default_parallel()) =
-    nn_impl(base_tree(tree), points, skip_predicate(tree), parallel)
+@inline nn(tree::NNTree, points::Union{AbstractVecOrMat, TuplePoint}; parallel::Bool = default_parallel()) =
+    nn_impl(base_tree(tree), as_points(points), skip_predicate(tree), parallel)
 
 function nn_impl(tree::NNTree, point::AbstractVector{<:Number}, skip::F, parallel::Bool) where {F}
     check_input(tree, point)

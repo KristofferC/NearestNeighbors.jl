@@ -93,6 +93,18 @@ end
 
 get_T(::Type{T}) where {T} = typeof(float(zero(T)))
 
+# Points can also be given as tuples of numbers. They are converted to
+# `SVector`s on the way in, so the trees and the searches only see vectors.
+const TuplePoint = Tuple{Number, Vararg{Number}}
+
+as_points(points) = points
+as_points(point::TuplePoint) = SVector(point)
+function as_points(points::AbstractVector{P}) where {P <: TuplePoint}
+    isconcretetype(P) || return map(SVector, points)
+    S = SVector{fieldcount(P), promote_type(fieldtypes(P)...)}
+    return S[S(p) for p in points]
+end
+
 # The trees other than `BruteTree` need the dimension of the points in their type
 function check_static_points(Tree, ::Type{V}) where {V}
     applicable(length, V) || throw(
