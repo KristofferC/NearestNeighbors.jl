@@ -18,6 +18,48 @@ using Distances: Distances, Chebyshev, Cityblock, Minkowski, Euclidean, Periodic
     end
 end
 
+@testset "points as tuples" begin
+    tuples = [(rand(), rand(), rand()) for _ in 1:50]
+    svecs = SVector.(tuples)
+    qs = [(rand(), rand(), rand()) for _ in 1:5]
+    q = qs[1]
+    for T in (KDTree, BruteTree, BallTree), reorder in (true, false)
+        tree = T(tuples; reorder)
+        ref = T(svecs; reorder)
+        @test tree.data == ref.data
+        @test knn(tree, q, 3) == knn(ref, SVector(q), 3)
+        @test knn(tree, qs, 3) == knn(ref, SVector.(qs), 3)
+        @test knn!(zeros(Int, 3), zeros(3), tree, q, 3) == knn(ref, SVector(q), 3)
+        @test nn(tree, q) == nn(ref, SVector(q))
+        @test nn(tree, qs) == nn(ref, SVector.(qs))
+        @test sorted(inrange(tree, q, 0.4)) == sorted(inrange(ref, SVector(q), 0.4))
+        @test sort.(inrange(tree, qs, 0.4)) == sort.(inrange(ref, SVector.(qs), 0.4))
+        @test sorted(inrange!(Int[], tree, q, 0.4)) == sorted(inrange(ref, SVector(q), 0.4))
+        @test inrangecount(tree, q, 0.4) == inrangecount(ref, SVector(q), 0.4)
+        @test inrangecount(tree, qs, 0.4) == inrangecount(ref, SVector.(qs), 0.4)
+        found = Int[]
+        inrange((i, d) -> push!(found, i), tree, q, 0.4)
+        @test sort(found) == sorted(inrange(ref, SVector(q), 0.4))
+        box = HyperRectangle((0.2, 0.2, 0.2), (0.7, 0.8, 0.9))
+        @test sorted(inrange(tree, box)) == sorted(inrange(ref, HyperRectangle([0.2, 0.2, 0.2], [0.7, 0.8, 0.9])))
+        @test_throws ArgumentError knn(tree, (0.1, 0.2), 1)
+        @test_throws ArgumentError inrange(tree, [(0.1, 0.2)], 0.1)
+
+        rebuilt = getfield(NearestNeighbors, Symbol(nameof(T), :!))(tree, reverse(tuples))
+        @test rebuilt.data == T(reverse(svecs); reorder).data
+    end
+    # Mixed element types are promoted
+    tree = KDTree([(1, 2.0), (3, 4.0)])
+    @test tree isa KDTree{SVector{2, Float64}}
+    @test nn(tree, (3, 4))[1] == 2
+    @test isempty(KDTree(NTuple{2, Float64}[]).data)
+    @test knn(tree, NTuple{2, Float64}[], 1) == knn(tree, SVector{2, Float64}[], 1)
+    @test nn(FilteredTree(i -> i != 2, tree), (3, 4))[1] == 1
+    ptree = PeriodicTree(KDTree([(0.1, 0.5), (0.5, 0.5)]), (0.0, 0.0), (1.0, 1.0))
+    @test nn(ptree, (0.95, 0.5))[1] == 1
+    @test_throws ArgumentError KDTree([(1.0, 2.0)], Hamming())
+end
+
 @testset "periodic euclidean" begin
     pred = PeriodicEuclidean([Inf, 2.5])
     l = [0.0 0.0; 0.0 2.5]

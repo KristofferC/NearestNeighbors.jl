@@ -40,6 +40,8 @@ end
 
 HyperRectangle(mins::V, maxes::V) where {V <: AbstractVector} = HyperRectangle{V}(mins, maxes)
 HyperRectangle(mins::AbstractVector, maxes::AbstractVector) = HyperRectangle(promote(mins, maxes)...)
+HyperRectangle(mins::NTuple{N, Number}, maxes::NTuple{N, Number}) where {N} =
+    HyperRectangle(SVector(mins), SVector(maxes))
 
 """Split `hyper_rec` along `split_dim` at `split_val`, returning the left and right child rectangles."""
 @inline function split_hyperrectangle(hyper_rec::HyperRectangle, split_dim::Integer, split_val)

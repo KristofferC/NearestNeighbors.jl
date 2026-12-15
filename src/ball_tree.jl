@@ -25,6 +25,7 @@ into hyperspheres.
 # Arguments
 - `data`: The points, as a matrix of size `nd × np` with one point per column,
   or as a vector of points of a type with the dimension in it, like `SVector`
+  or a tuple
 - `metric`: The metric, any `Metric` from Distances.jl or a custom one. Default: `Euclidean()`
 
 # Keyword Arguments
@@ -71,6 +72,8 @@ See also: [`KDTree!`](@ref), [`BruteTree!`](@ref).
 """
 BallTree!(old_tree::BallTree, data::AbstractMatrix{<:Number}, args...; kwargs...) =
     BallTree!(old_tree, matrix_to_points(old_tree, data), args...; kwargs...)
+BallTree!(old_tree::BallTree, data::AbstractVector{<:TuplePoint}, args...; kwargs...) =
+    BallTree!(old_tree, as_points(data), args...; kwargs...)
 
 function BallTree!(
         old_tree::BallTree{V},
@@ -144,6 +147,9 @@ end
 function BallTree(data::AbstractVecOrMat{T}, metric::Metric = Euclidean(); kwargs...) where {T <: Number}
     return BallTree(copy_svec(T, data, Val(size(data, 1))), metric; kwargs...)
 end
+
+BallTree(data::AbstractVector{<:TuplePoint}, metric::PreMetric = Euclidean(); kwargs...) =
+    BallTree(as_points(data), metric; kwargs...)
 
 function BallTree(data::AbstractVecOrMat, metric::PreMetric; kwargs...)
     metric isa Metric && throw(MethodError(BallTree, (data, metric)))

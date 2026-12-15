@@ -78,6 +78,10 @@ The points can be given as either
   `SVector{3, Float64}` from StaticArrays.jl. A `BruteTree` also accepts
   points like `Vector{Float64}`.
 
+A vector of tuples of numbers, like `[(0.0, 0.0), (1.0, 0.0)]`, also works.
+The tuples are converted to `SVector`s, which is what the tree then stores.
+Query points and the corners of a `HyperRectangle` can be tuples as well.
+
 ```@repl trees
 using StaticArrays
 points = [SVector(0.0, 0.0), SVector(1.0, 0.0), SVector(0.0, 2.0)];
