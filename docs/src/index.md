@@ -27,11 +27,7 @@ dists
 ```
 
 `idxs` are the indices of the neighbors in `data` and `dists` the distances to
-them. To find every point within a radius instead, use `inrange`:
-
-```@repl quick
-inrange(tree, point, 0.1)
-```
+them. Plotting the points, the query point and the neighbors found:
 
 ```@example quick
 using CairoMakie, Main.DocFigures # hide
@@ -43,6 +39,12 @@ scatter!(ax, data[1, idxs], data[2, idxs]; color = COLORS[2], markersize = 9, la
 scatter!(ax, [point[1]], [point[2]]; color = :black, marker = :xcross, markersize = 12, label = "query point") # hide
 axislegend(ax; position = :rt) # hide
 fig # hide
+```
+
+To find every point within a radius instead, use `inrange`:
+
+```@repl quick
+inrange(tree, point, 0.1)
 ```
 
 ## Where to go next
